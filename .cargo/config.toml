@@ -1,0 +1,4 @@
+# Dépendances natives locales au projet (installées par installer.bat dans bin\).
+[env]
+FFMPEG_DIR = { value = "bin/ffmpeg", relative = true }
+LIBCLANG_PATH = { value = "bin/llvm", relative = true }

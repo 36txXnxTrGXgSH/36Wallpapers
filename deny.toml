@@ -1,0 +1,47 @@
+# Vérifications des dépendances par cargo-deny (`verifier.ps1`, CI) :
+# licences compatibles avec une distribution binaire, failles connues (RustSec),
+# crates retirés, sources autorisées.
+
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+# Failles connues : base RustSec. Un avis non corrigé fait échouer la vérification.
+yanked = "deny"
+
+[licenses]
+# Licences permissives (et MPL/LGPL compatibles avec la liaison dynamique de FFmpeg).
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "BSL-1.0",
+    "CC0-1.0",
+    "MPL-2.0",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "WTFPL",
+    "MIT-0",
+    "LicenseRef-UFL-1.0",
+    "CDLA-Permissive-2.0",
+    "bzip2-1.0.6",
+]
+confidence-threshold = 0.8
+
+[bans]
+# Plusieurs versions d'un même crate : signalé sans bloquer (wgpu et windows en imposent).
+multiple-versions = "warn"
+wildcards = "deny"
+# Crates du workspace (chemins locaux) : pas une dépendance externe « joker ».
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

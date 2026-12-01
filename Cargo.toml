@@ -1,0 +1,58 @@
+# Workspace 36Wallpapers — fond d'écran animé pour Windows.
+# Voir docs/ANALYSE.md pour l'architecture complète et la roadmap.
+
+[workspace]
+resolver = "3"
+members = ["crates/wp-core", "crates/wp-ffi", "crates/wp-codec", "crates/wp-capture", "crates/wp-render", "crates/wp-system", "crates/wp-ui", "crates/app"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+wp-core = { path = "crates/wp-core" }
+wp-capture = { path = "crates/wp-capture" }
+wp-codec = { path = "crates/wp-codec" }
+wp-ffi = { path = "crates/wp-ffi" }
+wp-render = { path = "crates/wp-render" }
+wp-system = { path = "crates/wp-system" }
+wp-ui = { path = "crates/wp-ui" }
+
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+clap = { version = "4", features = ["derive"] }
+ctrlc = "3"
+pollster = "0.4"
+raw-window-handle = "0.6"
+tray-icon = "0.21"
+wgpu = "25"
+windows = "0.61"
+
+# Règles communes : `unsafe` interdit partout, sauf dans wp-ffi qui a ses propres règles.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+# Release avec symboles, pour le profilage (Tracy, PresentMon, WPA).
+[profile.profiling]
+inherits = "release"
+strip = "none"
+debug = "line-tables-only"

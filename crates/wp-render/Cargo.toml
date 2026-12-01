@@ -1,0 +1,36 @@
+[package]
+name = "wp-render"
+description = "Rendu GPU (wgpu) des fonds d'écran 36Wallpapers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+wp-core.workspace = true
+pollster.workspace = true
+raw-window-handle.workspace = true
+wgpu.workspace = true
+# Version utilisée par wgpu-hal : nécessaire pour lui passer une ressource D3D12 native
+# (affichage zéro copie). Déjà compilée pour wgpu, aucun coût supplémentaire.
+windows058 = { package = "windows", version = "0.58", features = ["Win32_Foundation", "Win32_Graphics_Direct3D12"] }
+
+# `unsafe` interdit par défaut (deny) et autorisé seulement dans le module `shared`
+# (import des textures partagées, zéro copie), chaque bloc justifié par `// SAFETY:`.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[dev-dependencies]
+naga = { version = "25", features = ["wgsl-in"] }

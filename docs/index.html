@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>36Wallpapers — fond d'écran animé, capture et replay pour Windows</title>
+<meta name="description" content="36Wallpapers : vidéos, GIF et images en fond d'écran animé sur un ou plusieurs écrans, pause intelligente, éditeur d'effets en direct, enregistrement d'écran jusqu'en 4K60 et HDR10, replay F9. Léger, en français, sans aucune connexion internet.">
+<meta property="og:title" content="36Wallpapers — fond d'écran animé pour Windows">
+<meta property="og:description" content="Fond d'écran animé multi-écrans, éditeur en direct, capture d'écran et replay F9. En français, sans internet.">
+<meta property="og:image" content="https://36txxnxtrgxgsh.github.io/36Wallpapers/images/01-accueil.jpg">
+<style>
+  :root {
+    --fond: #0f1216;
+    --fond-2: #151a20;
+    --carte: #1b2129;
+    --trait: #2a323d;
+    --texte: #eaf0f4;
+    --texte-2: #a3b0bc;
+    --accent: #2ed3a8;
+    --accent-2: #7a5cff;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--fond);
+    color: var(--texte);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  }
+  a { color: var(--accent); }
+  .page { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---- en-tête */
+  header.hero {
+    background:
+      radial-gradient(900px 500px at 80% 0%, rgba(46, 211, 168, .16), transparent 70%),
+      radial-gradient(700px 420px at 0% 100%, rgba(122, 92, 255, .18), transparent 70%),
+      var(--fond);
+    border-bottom: 1px solid var(--trait);
+  }
+  .hero .page { padding-top: 72px; padding-bottom: 56px; }
+  .marque { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.08; margin: 12px 0 18px; letter-spacing: -.02em; max-width: 16em; }
+  .accroche { font-size: 20px; color: var(--texte-2); max-width: 40em; margin: 0 0 28px; }
+  .boutons { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+  .bouton {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 13px 22px; border-radius: 999px;
+    font-weight: 650; text-decoration: none; font-size: 16px;
+  }
+  .bouton.plein { background: var(--accent); color: #032019; }
+  .bouton.plein:hover { background: #5fe6c2; }
+  .bouton.contour { border: 1px solid var(--trait); color: var(--texte); }
+  .bouton.contour:hover { border-color: var(--accent); }
+  .pastilles { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 40px; list-style: none; }
+  .pastilles li {
+    font-size: 14px; color: var(--texte-2);
+    border: 1px solid var(--trait); border-radius: 999px; padding: 5px 12px;
+  }
+  .ecran {
+    display: block; width: 100%; height: auto;
+    border-radius: 14px; border: 1px solid var(--trait);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+    background: var(--fond-2);
+  }
+
+  /* ---- sections */
+  section { padding: 72px 0; border-bottom: 1px solid var(--trait); }
+  section:nth-of-type(even) { background: var(--fond-2); }
+  .duo { display: grid; grid-template-columns: 1.15fr .85fr; gap: 44px; align-items: center; }
+  .duo.inverse > :first-child { order: 2; }
+  h2 { font-size: clamp(26px, 3.2vw, 36px); line-height: 1.15; margin: 0 0 14px; letter-spacing: -.01em; }
+  .chapeau { color: var(--texte-2); font-size: 18px; margin: 0 0 18px; }
+  ul.points { margin: 0; padding-left: 1.1em; }
+  ul.points li { margin: 6px 0; }
+  ul.points li::marker { color: var(--accent); }
+  kbd {
+    font: 13px/1 ui-monospace, Consolas, monospace;
+    padding: 3px 7px; border-radius: 6px;
+    border: 1px solid var(--trait); border-bottom-width: 2px; background: var(--carte); color: var(--texte);
+  }
+  .cartes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
+  .carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; padding: 20px 22px; }
+  .carte h3 { margin: 0 0 8px; font-size: 18px; }
+  .carte p { margin: 0; color: var(--texte-2); font-size: 16px; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 16px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--trait); vertical-align: top; }
+  th { color: var(--texte-2); font-weight: 600; }
+  td:first-child { white-space: nowrap; }
+
+  .note {
+    border-left: 3px solid var(--accent); background: var(--carte);
+    padding: 14px 18px; border-radius: 0 10px 10px 0; color: var(--texte-2); margin-top: 22px;
+  }
+
+  footer { padding: 40px 0 60px; color: var(--texte-2); font-size: 15px; }
+
+  @media (max-width: 860px) {
+    .page { padding: 0 16px; }
+    .duo, .cartes { grid-template-columns: 1fr; }
+    .duo.inverse > :first-child { order: 0; }
+    section { padding: 52px 0; }
+    td:first-child { white-space: normal; }
+    table { font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="page">
+    <div class="marque">36Wallpapers</div>
+    <h1>Votre bureau en mouvement, et vos meilleurs moments enregistrés</h1>
+    <p class="accroche">Une vidéo, un GIF ou une image derrière les icônes de chaque écran, retouchée en direct,
+      qui se met en pause d'elle-même dès que personne ne la regarde. Et un enregistreur d'écran avec replay :
+      <kbd>F9</kbd> sauvegarde les dernières secondes. Léger, en français, et sans jamais se connecter à internet.</p>
+    <div class="boutons">
+      <a class="bouton plein" href="https://github.com/36txXnxTrGXgSH/36Wallpapers/releases/latest">Télécharger pour Windows</a>
+      <a class="bouton contour" href="https://github.com/36txXnxTrGXgSH/36Wallpapers">Voir le code source</a>
+    </div>
+    <ul class="pastilles">
+      <li>MP4 · WebM · MKV · MOV · GIF · PNG · JPEG · WebP…</li>
+      <li>Multi-écrans et panorama</li>
+      <li>Capture 4K60 et HDR10</li>
+      <li>Aucune connexion internet</li>
+      <li>Installation sans droits administrateur</li>
+      <li>Version portable</li>
+      <li>En français</li>
+    </ul>
+    <img class="ecran" src="images/01-accueil.jpg" width="1920" height="1080"
+         alt="La fenêtre de 36Wallpapers, onglet Bibliothèque, posée sur un fond d'écran animé en dégradé">
+  </div>
+</header>
+
+<main>
+
+<section id="fond">
+  <div class="page duo">
+    <img class="ecran" src="images/02-bibliotheque.png" width="1120" height="769" loading="lazy"
+         alt="La bibliothèque : catégories à gauche, filtres de format et de définition, cartes des vidéos avec leur vignette">
+    <div>
+      <h2>Un fond animé sur chaque écran</h2>
+      <p class="chapeau">Derrière les icônes du bureau, sans cacher quoi que ce soit.</p>
+      <ul class="points">
+        <li><strong>Un fond commun</strong>, un <strong>fond propre par écran</strong>, ou un <strong>panorama</strong> étalé sur plusieurs écrans comme une seule image.</li>
+        <li>Vidéos, <strong>GIF animés</strong> et <strong>images fixes</strong> ; une image ne coûte plus rien une fois affichée.</li>
+        <li>Les écrans sont reconnus par leur modèle : débranchés puis rebranchés, ils retrouvent leur fond.</li>
+        <li>Boucle sans à-coup, fondu de boucle, <strong>son calé sur l'image</strong> qui se baisse quand une autre appli joue.</li>
+        <li>Décodage matériel et affichage <strong>zéro copie</strong> : environ 2 % de CPU pour une vidéo 1080p60 sur deux écrans.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="pause">
+  <div class="page">
+    <h2>Il s'efface quand vous jouez</h2>
+    <p class="chapeau">Le fond se met en pause écran par écran dès qu'on ne le voit plus, et rend la carte graphique aux jeux.</p>
+    <div class="cartes">
+      <div class="carte"><h3>Pause intelligente</h3><p>Application en plein écran, fenêtre agrandie, session verrouillée, PC sur batterie : l'écran concerné se fige, les autres continuent.</p></div>
+      <div class="carte"><h3>Veille profonde</h3><p>Tous les écrans en pause depuis un moment ? Les décodeurs et la mémoire graphique sont libérés (≈ 400 Mo), puis la vidéo reprend à la même image.</p></div>
+      <div class="carte"><h3>Profils</h3><p>Qualité, Équilibré, Économie ou Personnalisé : cadence maximale, règles de pause et délai de veille, au choix.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="bibliotheque">
+  <div class="page duo inverse">
+    <img class="ecran" src="images/03-menu-clic-droit.png" width="1120" height="769" loading="lazy"
+         alt="Le menu clic droit d'un média : appliquer, appliquer sur un écran, modifier, favori, tags, infos, export, moments forts">
+    <div>
+      <h2>Une bibliothèque bien rangée</h2>
+      <p class="chapeau">Glissez vos fichiers sur la fenêtre : vignette, durée, définition et piste son sont analysées en arrière-plan.</p>
+      <ul class="points">
+        <li>Catégories <strong>Vidéos, Clips, GIF, Images</strong>, favoris, tags et recherche.</li>
+        <li>Filtres cumulables : <strong>format</strong> (21:9, 16:9, 16:10, 4:3, 9:16…), <strong>définition</strong>, <em>adapté à l'écran</em>.</li>
+        <li>Clic droit → <strong>Appliquer sur</strong> un écran précis, <strong>Infos</strong> (codecs, débits, pistes), export, moments forts.</li>
+        <li>Retrait avec mise à la corbeille, récupérable.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="editeur">
+  <div class="page">
+    <h2>Un éditeur en direct</h2>
+    <p class="chapeau">Le bureau change pendant que vous bougez les curseurs, et l'aperçu est identique au rendu final.</p>
+    <img class="ecran" src="images/04-editeur.png" width="1120" height="769" loading="lazy"
+         alt="L'éditeur : aperçu d'une fractale à gauche, réglages de lecture, son, cadrage, rognage et couleurs à droite">
+    <div class="cartes">
+      <div class="carte"><h3>Lecture et cadrage</h3><p>Début, fin, vitesse, fondu de boucle ; remplir, adapter ou étirer ; zoom, décalage et rognage de chaque bord.</p></div>
+      <div class="carte"><h3>Couleurs</h3><p>Luminosité, contraste, saturation, teinte, gamma, gains et <strong>courbes RVB</strong>.</p></div>
+      <div class="carte"><h3>Effets</h3><p>Flou uniforme, radial, tilt-shift, zoom ou mouvement ; vignettage rond, ovale, rectangle ou coloré ; presets réutilisables.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="capture">
+  <div class="page duo">
+    <img class="ecran" src="images/05-capture.png" width="1120" height="769" loading="lazy"
+         alt="L'onglet Capture : source, cadence, débit, codec, son système, HDR, micro, replay et enregistrements récents">
+    <div>
+      <h2>Capture d'écran et replay</h2>
+      <p class="chapeau">Un écran, une fenêtre ou une zone dessinée, jusqu'en 4K60, avec le son.</p>
+      <ul class="points">
+        <li><strong>Replay</strong> : les 30 s à 5 min passées restent en mémoire ; <kbd>F9</kbd> les enregistre en un clip, aussitôt dans la bibliothèque.</li>
+        <li>Son système et <strong>micro</strong> mixés, périphériques au choix.</li>
+        <li>Encodage matériel NVIDIA NVENC ou AMD AMF, sinon logiciel ; H.264 ou HEVC.</li>
+        <li><strong>HDR10</strong> automatique quand l'écran est en HDR (HEVC 10 bits, BT.2020, PQ) ; relu proprement en SDR.</li>
+        <li><strong>Moments forts</strong> repérés dans vos captures, export <strong>MP4 / WebM</strong> avec les réglages de l'éditeur.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="reglages">
+  <div class="page duo inverse">
+    <img class="ecran" src="images/06-parametres.png" width="1120" height="769" loading="lazy"
+         alt="Les paramètres : affichage, son du fond, performances et pause intelligente, sauvegarde, système">
+    <div>
+      <h2>Tout se règle</h2>
+      <ul class="points">
+        <li>Cadence maximale, son du fond et ducking, profils de performance.</li>
+        <li><strong>Sauvegarde / restauration</strong> de la configuration et de la bibliothèque en un fichier.</li>
+        <li><strong>Packs <code>.36wp</code></strong> pour partager une vidéo avec ses réglages.</li>
+        <li>Démarrage avec Windows, notifications, raccourcis globaux, français ou anglais.</li>
+        <li>Onglet <strong>Accueil</strong> : vos écrans à leur position réelle avec leur fond, et les statistiques CPU, mémoire, GPU.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="confiance">
+  <div class="page">
+    <h2>Rien ne quitte votre PC</h2>
+    <div class="cartes">
+      <div class="carte"><h3>Aucune connexion internet</h3><p>36Wallpapers ne contacte aucun serveur et n'ouvre aucun port : pas de compte, pas de statistiques, pas de mise à jour cachée. La fenêtre et le fond se parlent par messages Windows.</p></div>
+      <div class="carte"><h3>Vos données restent chez vous</h3><p>Configuration, bibliothèque, vignettes et captures sont dans <code>%LOCALAPPDATA%\36Wallpapers</code>, ou dans le dossier de l'appli en version portable.</p></div>
+      <div class="carte"><h3>Code ouvert et vérifié</h3><p>Rust, sous licence MIT. Chaque version passe clippy, les tests, <code>cargo audit</code> et <code>cargo deny</code> (failles, licences, sources).</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="suite">
+  <div class="page">
+    <h2>Et ensuite ?</h2>
+    <p class="chapeau">Les évolutions envisagées, toujours sans internet.</p>
+    <div class="cartes">
+      <div class="carte"><h3>Playlists et rotation</h3><p>Un nouveau fond toutes les X minutes à partir d'un tag ou des favoris, selon l'heure, écran par écran.</p></div>
+      <div class="carte"><h3>Éclairage d'ambiance</h3><p>Des lampes connectées qui prennent la couleur dominante du fond ou de l'écran capturé.</p></div>
+      <div class="carte"><h3>Clips à partager</h3><p>Export à taille cible (10, 25, 50 Mo) et moments forts détectés pendant la capture.</p></div>
+      <div class="carte"><h3>Fonds réactifs</h3><p>Au son, à la souris ou à l'heure ; fonds générés par shader, sans vidéo à stocker.</p></div>
+      <div class="carte"><h3>Télécommande locale</h3><p>Changer de fond ou sauver un clip depuis une tablette, sur le réseau local seulement.</p></div>
+      <div class="carte"><h3>Vrai HDR à l'affichage</h3><p>Afficher les vidéos HDR en HDR sur un écran HDR, au lieu de les ramener en SDR.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="telecharger">
+  <div class="page">
+    <h2>Télécharger</h2>
+    <p class="chapeau">Version actuelle : <strong>1.0.0</strong>. Windows 10 ou 11, 64 bits, carte graphique DirectX 12. Dans la page <a href="https://github.com/36txXnxTrGXgSH/36Wallpapers/releases/latest">Releases</a> :</p>
+    <table>
+      <tr><th>Fichier</th><th>Pour qui</th></tr>
+      <tr><td><code>36Wallpapers-x.y.z.msi</code></td><td>Installation classique, sans droits administrateur : raccourci dans le menu Démarrer, désinstallation par les Paramètres de Windows.</td></tr>
+      <tr><td><code>36Wallpapers-x.y.z-portable.zip</code></td><td>Sans installation : à décompresser où vous voulez (clé USB…). Toutes les données restent dans le dossier.</td></tr>
+    </table>
+    <div class="note">L'exécutable n'est pas signé numériquement : au premier lancement, Windows peut afficher
+      « Windows a protégé votre ordinateur ». Cliquez sur <em>Informations complémentaires</em>, puis <em>Exécuter quand même</em>.
+      Pour essayer, importez le dossier <code>exemples</code> du dépôt.</div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="page">
+    36Wallpapers — fond d'écran animé en français, réalisé entièrement avec Claude, l'IA d'Anthropic.
+    Les images de cette page montrent des médias dessinés par programme (<code>outils/generer-exemples.ps1</code>, domaine public).
+    · <a href="https://github.com/36txXnxTrGXgSH/36Wallpapers">Code source</a>
+    · <a href="https://36txxnxtrgxgsh.github.io/Portfolio-Github/">Mes autres projets</a>
+  </div>
+</footer>
+
+</body>
+</html>

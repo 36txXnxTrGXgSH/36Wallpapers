@@ -1,0 +1,39 @@
+# Intégration continue (GitHub Actions) : la même vérification que verifier.ps1,
+# sur Windows, avec les dépendances natives installées par installer.ps1.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verifier:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain Rust (rust-toolchain.toml)
+        run: rustup show
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+      - name: FFmpeg et libclang (bin\)
+        shell: pwsh
+        run: ./installer.ps1
+      - name: cargo-deny
+        shell: pwsh
+        run: cargo install --locked --root bin/outils cargo-deny cargo-audit
+      - name: Vérification (format, clippy, tests, dépendances)
+        shell: pwsh
+        run: ./verifier.ps1
+      - name: Paquet portable
+        shell: pwsh
+        run: ./empaqueter.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 36Wallpapers-portable
+          path: dist/*.zip
