@@ -15,7 +15,7 @@ Rust · wgpu (DirectX 12) · FFmpeg · egui. En français, réalisé avec Claude
 > `installer-outils.ps1`) téléchargent des outils, et uniquement si vous compilez
 > vous-même.
 
-![36Wallpapers : la bibliothèque devant un fond animé](docs/images/01-accueil.jpg)
+![36Wallpapers : la bibliothèque devant un fond animé](docs/images/01-accueil.png)
 
 ## Télécharger
 
