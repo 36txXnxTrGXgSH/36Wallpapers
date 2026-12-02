@@ -16,6 +16,7 @@ use wp_core::effects::WallpaperSettings;
 use wp_core::fit::Span;
 use wp_core::frame::{FrameSlot, SlotWait, VideoFrame};
 use wp_core::performance::PauseReason;
+use wp_core::threads::{Joined, STOP_TIMEOUT, join_within};
 use wp_ffi::desktop::{DesktopHost, WallpaperWindow};
 use wp_ffi::monitors::{self, Monitor, PixelRect};
 use wp_render::{GpuContext, GradientRenderer, VideoRenderer};
@@ -64,6 +65,8 @@ struct OutputControl {
     paused: AtomicBool,
     /// Images présentées depuis le début (statistiques).
     frames: AtomicU64,
+    /// Dessin ou présentation en cours (diagnostic d'un thread bloqué).
+    drawing: AtomicBool,
 }
 
 /// État d'un écran pour les statistiques.
@@ -486,11 +489,27 @@ impl Session {
         for output in &self.outputs {
             output.control.stop.store(true, Ordering::Relaxed);
         }
+        // Chaque thread a un délai pour s'arrêter : un thread bloqué dans le pilote
+        // graphique (présentation pendant un jeu, par exemple) ne doit pas geler l'appli.
         for output in &mut self.outputs {
-            if let Some(thread) = output.thread.take()
-                && thread.join().is_err()
-            {
-                tracing::error!(écran = %output.monitor.device_name, "le thread de rendu a paniqué");
+            let Some(thread) = output.thread.take() else {
+                continue;
+            };
+            match join_within(thread, STOP_TIMEOUT) {
+                Joined::Done => {}
+                Joined::Panicked => {
+                    tracing::error!(écran = %output.monitor.device_name, "le thread de rendu a paniqué");
+                }
+                Joined::Abandoned => {
+                    tracing::error!(
+                        écran = %output.monitor.device_name,
+                        en_dessin = output.control.drawing.load(Ordering::Relaxed),
+                        "thread de rendu bloqué : abandonné, sa fenêtre est cachée"
+                    );
+                    // L'image figée disparaît ; la fenêtre sera fermée quand le thread
+                    // rendra sa référence (s'il la rend un jour).
+                    output.window.hide();
+                }
             }
         }
         self.sound = None;
@@ -605,7 +624,10 @@ fn gradient_loop(
             std::thread::sleep(Duration::from_millis(100));
             continue;
         }
-        if let Err(err) = renderer.render(start.elapsed().as_secs_f32()) {
+        control.drawing.store(true, Ordering::Relaxed);
+        let drawn = renderer.render(start.elapsed().as_secs_f32());
+        control.drawing.store(false, Ordering::Relaxed);
+        if let Err(err) = drawn {
             tracing::warn!(écran = name, %err, "rendu interrompu");
             return;
         }
@@ -668,7 +690,10 @@ fn video_loop(
                 } else {
                     None
                 };
-                if let Err(err) = renderer.draw(&frame, loop_frame.as_ref(), &look) {
+                control.drawing.store(true, Ordering::Relaxed);
+                let drawn = renderer.draw(&frame, loop_frame.as_ref(), &look);
+                control.drawing.store(false, Ordering::Relaxed);
+                if let Err(err) = drawn {
                     tracing::warn!(écran = name, %err, "rendu interrompu");
                     return;
                 }
@@ -683,7 +708,10 @@ fn video_loop(
                 if let Some((frame, drawn)) = last.as_mut()
                     && *drawn != look
                 {
-                    if let Err(err) = renderer.draw(frame, None, &look) {
+                    control.drawing.store(true, Ordering::Relaxed);
+                    let result = renderer.draw(frame, None, &look);
+                    control.drawing.store(false, Ordering::Relaxed);
+                    if let Err(err) = result {
                         tracing::warn!(écran = name, %err, "rendu interrompu");
                         return;
                     }

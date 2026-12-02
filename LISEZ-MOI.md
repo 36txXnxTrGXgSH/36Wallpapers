@@ -602,8 +602,18 @@ bin\ffmpeg\bin\ffmpeg.exe -f lavfi -i "gradients=s=1920x1080:r=60:speed=0.02:n=4
     d'aspect gris délavé ; vignette et aperçu de l'éditeur aussi.
 70. Désactiver le HDR de Windows : *Capture* indique « écran en SDR » et l'enregistrement
     revient en H.264 8 bits.
+71. Après une longue session de jeu (fond en veille profonde), revenir au bureau : le fond
+    repart, et la fenêtre répond. Si un thread est resté bloqué dans le pilote, le journal
+    l'indique (« thread … bloqué : abandonné ») au lieu de geler l'appli.
 
 ## Pièges rencontrés
+
+- **Gel après une session de jeu (1.0.0)** : à l'entrée en veille profonde, l'arrêt de
+  la session attendait sans limite la fin de ses threads. Un thread resté bloqué dans un
+  appel natif (pilote graphique, décodage matériel, son) gelait le thread principal : fond
+  figé, fenêtre sans réponse, seul un arrêt forcé débloquait. Depuis la 1.0.1, chaque
+  thread a 3 s pour s'arrêter (`wp_core::threads::join_within`) ; au-delà il est abandonné,
+  sa fenêtre est cachée et le contexte GPU est recréé pour la session suivante.
 
 - **HDR sans conversion = image grise** : une vidéo PQ affichée comme du SDR paraît terne
   et délavée. Chaque affichage (fond, vignette, aperçu, export) applique donc la

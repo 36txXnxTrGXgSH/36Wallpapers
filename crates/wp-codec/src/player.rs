@@ -16,6 +16,7 @@ use ffmpeg_next::software::scaling;
 
 use wp_core::effects::WallpaperSettings;
 use wp_core::frame::{ColorInfo, ColorMatrix, FrameSlot, GpuFrame, VideoFrame};
+use wp_core::threads::{Joined, STOP_TIMEOUT, join_within};
 
 use crate::audio::{PlaybackSync, SyncPoint};
 use crate::{CodecError, VideoInfo, hw};
@@ -158,10 +159,17 @@ impl VideoPlayer {
 impl Drop for VideoPlayer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take()
-            && thread.join().is_err()
-        {
-            tracing::error!("le thread décodeur a paniqué");
+        if let Some(thread) = self.thread.take() {
+            match join_within(thread, STOP_TIMEOUT) {
+                Joined::Done => {}
+                Joined::Panicked => tracing::error!("le thread décodeur a paniqué"),
+                // Bloqué dans FFmpeg ou le pilote : abandonné pour ne pas geler l'appli.
+                Joined::Abandoned => tracing::error!(
+                    codec = %self.info.codec,
+                    materiel = self.info.hardware,
+                    "thread décodeur bloqué : abandonné"
+                ),
+            }
         }
     }
 }

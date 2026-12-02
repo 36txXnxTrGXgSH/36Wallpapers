@@ -34,10 +34,10 @@ use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId}
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, FindWindowExW, FindWindowW,
     GW_CHILD, GW_HWNDNEXT, GetWindow, GetWindowRect, GetWindowThreadProcessId, HTTRANSPARENT,
-    HWND_BOTTOM, IsWindow, LWA_ALPHA, PostMessageW, RegisterClassExW, SMTO_NORMAL, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SetLayeredWindowAttributes, SetWindowPos,
-    WM_CLOSE, WM_ERASEBKGND, WM_NCHITTEST, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_VISIBLE,
+    HWND_BOTTOM, IsWindow, LWA_ALPHA, PostMessageW, RegisterClassExW, SMTO_NORMAL, SW_HIDE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SetLayeredWindowAttributes,
+    SetWindowPos, ShowWindowAsync, WM_CLOSE, WM_ERASEBKGND, WM_NCHITTEST, WNDCLASSEXW, WS_CHILD,
+    WS_CLIPSIBLINGS, WS_DISABLED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_VISIBLE,
 };
 use windows::core::{BOOL, PCWSTR, w};
 
@@ -332,6 +332,15 @@ impl WallpaperWindow {
     /// Faux si Windows a détruit la fenêtre (typiquement : Explorer a redémarré).
     pub fn is_alive(&self) -> bool {
         is_window(self.hwnd)
+    }
+
+    /// Cache la fenêtre sans la détruire (thread de rendu abandonné : son image figée
+    /// ne doit pas rester sur le bureau). Asynchrone, sûr depuis n'importe quel thread.
+    pub fn hide(&self) {
+        if self.is_alive() {
+            // SAFETY: fenêtre vivante ; ShowWindowAsync ne bloque jamais l'appelant.
+            let _ = unsafe { ShowWindowAsync(isize_to_hwnd(self.hwnd), SW_HIDE) };
+        }
     }
 }
 

@@ -103,6 +103,8 @@ fn main() -> anyhow::Result<()> {
 /// État de l'application piloté par l'icône.
 struct App {
     gpu: Arc<GpuContext>,
+    /// Backend graphique, pour recréer le contexte GPU après un thread bloqué.
+    backend: Backend,
     options: RenderOptions,
     config: Config,
     config_path: PathBuf,
@@ -291,11 +293,27 @@ impl App {
         }
     }
 
+    /// Arrête une session. Si un de ses threads a dû être abandonné (bloqué dans le
+    /// pilote), le contexte GPU est recréé : l'ancien peut être resté verrouillé.
+    fn stop_session(&mut self, session: Session) {
+        let before = wp_core::threads::abandoned_count();
+        session.stop();
+        if wp_core::threads::abandoned_count() > before {
+            match GpuContext::new(self.backend) {
+                Ok(gpu) => {
+                    tracing::warn!(gpu = %gpu.describe(), "contexte GPU recréé après un thread bloqué");
+                    self.gpu = gpu;
+                }
+                Err(err) => tracing::error!(%err, "contexte GPU non recréé"),
+            }
+        }
+    }
+
     /// (Re)démarre la session si le fond animé est actif.
     fn restart(&mut self) {
         self.rebuild_at = None;
         if let Some(old) = self.session.take() {
-            old.stop();
+            self.stop_session(old);
         }
         if !self.config.active {
             self.sleeping = None;
@@ -435,6 +453,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
     let config_audio = config.audio.clone();
     let mut app = App {
         gpu,
+        backend,
         options,
         config,
         config_path,
@@ -523,7 +542,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
                         vidéos = positions.len(),
                         "veille profonde : décodeurs et mémoire graphique libérés"
                     );
-                    session.stop();
+                    app.stop_session(session);
                     app.sleeping = Some(positions);
                 }
             }

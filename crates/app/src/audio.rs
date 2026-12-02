@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use wp_codec::{AUDIO_CHANNELS, AudioDecoder, PlaybackSync, SharedSettings};
 use wp_core::config::AudioConfig;
 use wp_core::effects::WallpaperSettings;
+use wp_core::threads::{Joined, STOP_TIMEOUT, join_within};
 use wp_ffi::audio_out::{AudioOutput, OtherAppsMeter};
 use wp_ffi::com::ComGuard;
 
@@ -83,10 +84,12 @@ impl AudioPlayer {
 impl Drop for AudioPlayer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take()
-            && thread.join().is_err()
-        {
-            tracing::error!("le thread audio a paniqué");
+        if let Some(thread) = self.thread.take() {
+            match join_within(thread, STOP_TIMEOUT) {
+                Joined::Done => {}
+                Joined::Panicked => tracing::error!("le thread audio a paniqué"),
+                Joined::Abandoned => tracing::error!("thread audio bloqué (WASAPI) : abandonné"),
+            }
         }
     }
 }
