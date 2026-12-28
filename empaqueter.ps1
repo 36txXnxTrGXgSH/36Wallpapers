@@ -39,12 +39,12 @@ Copy-Item (Join-Path $root 'LISEZ-MOI.md') (Join-Path $stage 'docs\LISEZ-MOI.md'
 Copy-Item (Join-Path $root 'docs\ANALYSE.md') (Join-Path $stage 'docs\ANALYSE.md')
 Copy-Item (Join-Path $root 'docs\ARCHITECTURE.md') (Join-Path $stage 'docs\ARCHITECTURE.md')
 Copy-Item (Join-Path $root 'bin\ffmpeg\LICENSE.txt') (Join-Path $stage 'licences\FFmpeg-LGPL.txt')
-Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'licences\36Wallpapers-MIT.txt')
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'licences\36Wallpapers.txt')
 $ffmpegVersion = (Get-Content (Join-Path $root 'bin\VERSIONS.txt') | Select-String '^FFmpeg').Line
 @"
 36Wallpapers $version
 
-Ce logiciel utilise FFmpeg (https://ffmpeg.org), sous licence LGPL 2.1 ou ulterieure,
+Ce logiciel utilise FFmpeg (https://ffmpeg.org), sous licence LGPL v3 ou ulterieure,
 lie dynamiquement (DLL avcodec, avformat, avutil, swresample, swscale), sans modification.
 Version : $ffmpegVersion
 Sources : https://github.com/BtbN/FFmpeg-Builds et https://ffmpeg.org/download.html

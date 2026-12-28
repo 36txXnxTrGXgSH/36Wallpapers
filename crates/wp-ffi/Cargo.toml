@@ -4,7 +4,7 @@ description = "Frontière Win32 de 36Wallpapers : seul endroit où le code `unsa
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+license-file.workspace = true
 publish.workspace = true
 
 [dependencies]

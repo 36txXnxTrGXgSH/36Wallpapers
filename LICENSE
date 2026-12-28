@@ -1,24 +1,25 @@
-MIT License
+36Wallpapers
+Copyright (c) 2026 36txXnxTrGXgSH. Tous droits réservés. All rights reserved.
 
-Copyright (c) 2026 36txXnxTrGXgSH
+Ce logiciel, son code source et sa documentation sont la propriété exclusive de
+leur auteur. Sauf autorisation écrite préalable de l'auteur, il est interdit de
+les modifier, de les adapter, de les redistribuer, de les vendre, de les concéder
+en sous-licence ou d'en créer des œuvres dérivées.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+L'auteur autorise uniquement le téléchargement des versions publiées et leur
+utilisation, gratuite et sans modification, à des fins personnelles.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+LE LOGICIEL EST FOURNI « EN L'ÉTAT », SANS GARANTIE D'AUCUNE SORTE. L'AUTEUR NE
+PEUT ÊTRE TENU RESPONSABLE D'AUCUN DOMMAGE LIÉ À SON UTILISATION.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Versions antérieures : 36Wallpapers 1.0.0 et 1.0.1, publiées sous licence MIT, restent
+utilisables selon cette licence.
+Le présent texte s'applique à tout ce qui est publié ensuite.
 
-Note : les DLL FFmpeg distribuées avec les paquets sont sous licence LGPL 2.1 ou
-ultérieure (voir licences/FFmpeg-LGPL.txt dans les paquets).
+Composants tiers : ils restent soumis à leurs propres licences et ne sont pas
+couverts par ce texte. Voir NOTICE.md.
+
+FFmpeg (LGPL v3 ou ultérieure) : rien dans ce texte ne limite les droits que cette
+licence vous donne. Vous pouvez modifier ces bibliothèques, les remplacer dans
+36Wallpapers, refabriquer 36Wallpapers avec elles pour votre propre usage et faire
+l'ingénierie inverse nécessaire à la mise au point de ces modifications.

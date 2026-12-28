@@ -188,9 +188,13 @@ Autres pistes :
 
 ## Licences
 
-- Code de 36Wallpapers : licence **MIT** ([LICENSE](LICENSE)).
+- 36Wallpapers est un **logiciel propriétaire, tous droits réservés** ([LICENSE](LICENSE)). L'utilisation
+  personnelle et gratuite des versions publiées est autorisée ; modifier, redistribuer ou vendre
+  l'application ou son code demande l'accord écrit de l'auteur. Les versions 1.0.0 et 1.0.1 restent
+  sous licence MIT.
+- Composants tiers : [NOTICE.md](NOTICE.md).
 - Les paquets embarquent les DLL de **FFmpeg 9.1** (build LGPL de BtbN), sous licence
-  **LGPL 2.1 ou ultérieure**, liées dynamiquement et non modifiées (texte et avis dans le
+  **LGPL v3 ou ultérieure**, liées dynamiquement et non modifiées (texte et avis dans le
   dossier `licences\` des paquets).
 - Les bibliothèques Rust utilisées et leurs licences sont contrôlées par `cargo deny`
   ([deny.toml](deny.toml)).

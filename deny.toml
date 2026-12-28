@@ -10,6 +10,8 @@ targets = ["x86_64-pc-windows-msvc"]
 yanked = "deny"
 
 [licenses]
+# Nos propres crates sont sous licence propriétaire et jamais publiés : non contrôlés ici.
+private = { ignore = true }
 # Licences permissives (et MPL/LGPL compatibles avec la liaison dynamique de FFmpeg).
 allow = [
     "MIT",
