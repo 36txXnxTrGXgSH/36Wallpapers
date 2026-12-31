@@ -2,7 +2,9 @@
 
 Fond d'écran animé pour Windows, écrit en Rust.
 
-> État : **étape 12** (capture HDR10) puis **étape 11** (compléments du cahier des charges) : micro et choix des
+> État : **1.1.3** : bouton *Laisser voir le fond animé* réparé. **1.1.2** : relancer l'appli ouvre sa fenêtre. **1.1.1** : corrections de la création de fonds animés (cadre de l'image, boutons de la
+> bibliothèque, fond caché par Windows ou RustyFiles). **1.1.0** : création (étapes 13 à 21, voir
+> [docs/PLAN-CREATION.md](docs/PLAN-CREATION.md)). Avant elle : **étape 12** (capture HDR10) puis **étape 11** (compléments du cahier des charges) : micro et choix des
 > périphériques, encodage sans NVIDIA, courbes RVB, aperçu animé, séquences d'images,
 > écrans désynchronisés, statistiques GPU, pause manuelle. Étape 10 : affichage zéro
 > copie, vérifications automatiques, zip portable et installateur MSI. Export MP4/WebM, packs `.36wp`, moments
@@ -70,7 +72,8 @@ Autres icônes de la barre d'état système*.
 La vidéo **remplit** chaque écran sans déformation : sur l'ultrawide 21:9, une vidéo 16:9
 est rognée en haut et en bas ; sur la tablette 16:10, légèrement sur les côtés.
 
-Une seule instance à la fois : relancer l'exe ne fait rien si 36Wallpapers tourne déjà.
+Une seule instance à la fois : relancer 36Wallpapers quand il tourne déjà ouvre sa fenêtre (ou la
+ramène devant si elle est réduite ou cachée), même si l'appli en marche ne répond plus.
 
 ### La fenêtre
 
@@ -84,6 +87,10 @@ Windows). Sous le schéma :
   s'ouvre avec le bandeau « Choisissez un fond pour … » : *Appliquer* ou double-clic donne
   alors ce fond à cet écran seulement), *Revenir au fond commun*, *Ne plus utiliser cet
   écran* / *Utiliser cet écran*.
+- **Fond caché par un autre programme** : si RustyFiles dessine son propre bureau par-dessus celui de
+  Windows, un encadré le dit, avec le bouton *Laisser voir le fond animé*. Il active l'option
+  « Live wallpaper apps » de RustyFiles (`desktop_live_wallpaper`) et rien d'autre : son bureau devient
+  transparent, ses icônes restent devant l'animation. L'appli n'y touche jamais d'elle-même.
 
 
 **Bibliothèque** :
@@ -164,25 +171,87 @@ Bibliothèque → bouton **✎** d'une carte (ou clic droit → *Modifier…*). 
 - Le fondu de boucle fond les dernières secondes dans la première image de la boucle :
   plus de saut visible au retour au début.
 
+### Créer un fond animé
+
+Onglet **Créer**. Une scène est un fichier `.36scene` dans `donnees\scenes\` ; elle s'enregistre toute
+seule et rejoint la bibliothèque.
+
+1. **Choisir un point de départ** : une image (bouton, ou dépôt d'un fichier), le paysage d'exemple, un
+   monde 3D, ou une image libre. Depuis la bibliothèque : clic droit → *Animer cette image…*.
+2. **Laisser faire** : le décor et les personnages sont cherchés (2 à 6 s), les zones trouvées
+   apparaissent et s'animent. *Annuler* (Ctrl+Z) revient à l'image nue. À désactiver dans
+   *Paramètres → Création*.
+3. **Corriger**, onglet *Zones* : peindre, gommer, agrandir, adoucir, ou déplacer les points (yeux, lampes).
+   Une zone « pas sûr » n'est jamais animée d'office : bouton *Animer*.
+4. **Choisir le cadre**, au-dessus de l'aperçu (voir ci-dessous).
+5. **Ajouter des effets** à gauche, régler à droite. ☆ garde un réglage dans *Mes réglages* et dans
+   *Réglages rapides…* (clic droit dans la bibliothèque).
+6. *Appliquer au bureau*. Ensuite, chaque changement se voit en direct.
+
+| Outil | Usage |
+|---|---|
+| *Calme / Naturel / Vif* | repose les effets qui vont avec les zones, avec cette force |
+| *Ambiances* | une série d'effets d'un clic (orage, hiver, nuit féerique, concert…) |
+| Barre du bas | demande écrite : « pluie légère et lucioles vertes », « enlève la brume », « plus calme » |
+| *Part commandée* | l'effet suit le volume, les graves, la frappe ou la souris |
+| *Scène → Touches* | quatre touches au plus font réagir la scène ; rien n'est enregistré |
+| *Assistant IA* | voir ci-dessous |
+
+**Cadre de l'image.** Une image importée garde **sa propre définition** : la scène est composée dans un
+cadre de cette taille, quel que soit l'écran.
+
+| Commande | Effet |
+|---|---|
+| *Cadre* (liste) | image d'origine, écran actuel, définitions courantes, ou *Suivre chaque écran* (l'image remplit toujours l'écran, comme avant la 1.1.1) |
+| Deux nombres à côté | toute autre définition, de 64 à 16 384 points |
+| *Cadrer* | déplacer et redimensionner l'image dans le cadre : glisser ; coins ou molette pour la taille ; elle se colle aux bords et au milieu |
+| *Remplir*, *Image entière*, *Taille réelle*, *Centrer* | placements tout faits |
+| *Voir sur l'écran* | montre le résultat sur un écran de la forme du tien |
+| *Scène → Sur un écran d'une autre forme* | montrer tout le cadre (d'origine) ou remplir l'écran en coupant ses bords |
+| *Scène → Autour de l'image* | l'image elle-même, floue et assombrie, ou une couleur |
+
+Les scènes faites avant la 1.1.1 suivent chaque écran ; choisir *Image d'origine* leur rend leur taille.
+
+**Images libres.** Coupée d'origine : *Activer la recherche*, puis des mots en français ou en anglais.
+Cinq sources : Wikimedia Commons, WordPress Photos, Art Institute of Chicago, Cleveland Museum of Art,
+The Met. L'auteur, la licence et la page d'origine restent dans la scène (*Scène → Origine de l'image*).
+Respecter la licence si l'on partage le résultat : « CC BY » demande de citer l'auteur.
+
+**Assistant IA.** Écrire la demande dans la barre du bas, puis :
+- *Demander* : une IA de ce PC (Ollama ou LM Studio, adresse dans *Paramètres → Création*) ;
+- ou *Copier la demande*, la coller dans ChatGPT, Gemini ou Claude, et recoller la réponse.
+
+L'IA reçoit la liste des effets et le nom des zones, jamais l'image. Case *Autoriser un effet écrit par
+l'IA* : elle peut alors écrire un effet, contrôlé puis essayé à l'écart avant de s'afficher.
+
+**Modèles de détection** : [docs/MODELES.md](docs/MODELES.md). **Tous les effets** :
+[docs/CONNECTEURS.md](docs/CONNECTEURS.md).
+
 ### Pause intelligente et profils
 
 Le fond ne sert à rien quand il est caché : il se met alors **en pause**, écran par
 écran. Plus de décodage ni de rendu sur cet écran, et le son s'arrête si l'écran de la
-vidéo sonore est en pause. Il reprend exactement là où il en était, sans saut. Toutes
-les 0,5 s, l'appli regarde :
+vidéo sonore est en pause. **La dernière image reste affichée** : le fond ne disparaît
+jamais, et il reprend exactement là où il en était, sans saut. L'appli regarde :
 - les fenêtres **en plein écran** (jeu, vidéo, présentation), y compris les jeux en plein
   écran exclusif signalés par Windows ;
 - les fenêtres **agrandies** (le fond n'est plus visible) ;
+- les fenêtres **ordinaires qui, ensemble, cachent tout** : deux fenêtres côte à côte, une
+  grande fenêtre étirée… (moins de 0,5 % du bureau encore visible) ;
 - la **session verrouillée** (Win+L) ;
 - l'**alimentation** (sur batterie, pour un PC portable).
 
 Les surimpressions transparentes (NVIDIA, Discord…), les fenêtres d'outils et les fenêtres
 d'un autre bureau virtuel sont ignorées.
 
+La vérification a lieu toutes les 0,5 s, toutes les 0,1 s quand des fenêtres cachent le
+fond, et aussitôt qu'une fenêtre passe devant, est déplacée ou réduite. Mesuré : le fond
+repart **2 à 111 ms** après le déplacement de la fenêtre.
+
 **Paramètres → Performances et pause intelligente** : trois profils, ou chaque règle à la
 main (le profil devient alors *Personnalisé*) :
 
-| Profil | Plein écran | Fenêtre agrandie | Verrouillage | Batterie | Cadence |
+| Profil | Plein écran | Caché par des fenêtres | Verrouillage | Batterie | Cadence |
 |---|---|---|---|---|---|
 | Qualité | pause de l'écran | — | pause | — | réglage général |
 | **Équilibré** (défaut) | pause de l'écran | pause de l'écran | pause | pause | réglage général |
@@ -191,13 +260,16 @@ main (le profil devient alors *Personnalisé*) :
 Un décodeur partagé par plusieurs écrans ne s'arrête que si **tous** ses écrans sont en
 pause.
 
-**Veille profonde** : la simple pause garde décodeurs et textures prêts (reprise
-instantanée) et ne libère donc presque pas de mémoire. Si **tous** les écrans restent en
-pause plus longtemps que le délai choisi (30 s en Équilibré, 10 s en Économie, 5 min en
-Qualité, ou jamais), l'appli libère tout : mémoire graphique **502 → 113 Mo**, RAM
-460 → 356 Mo (mesuré). Dès qu'un écran redevient visible, les fonds sont reconstruits en
-~0,2 s et chaque vidéo **reprend à la même image**. Utile avec une carte graphique
-partagée (jeux, IA).
+**Caché par des fenêtres** : décodeurs et textures restent prêts, aussi longtemps que
+nécessaire. La reprise est immédiate, mais la mémoire n'est pas rendue.
+
+**Veille profonde** : pendant un jeu, une session verrouillée, une pause manuelle ou sur
+batterie, si **tous** les écrans restent en pause plus longtemps que le délai choisi (30 s
+en Équilibré, 10 s en Économie, 5 min en Qualité, ou jamais), l'appli libère ses décodeurs
+et leurs textures : mémoire graphique **220 → 121 Mo** avec une vidéo 1080p sur un écran
+3440×1440 (mesuré ; davantage en 4K). Les fenêtres du fond et la dernière image restent en
+place : au retour, le bureau est déjà complet et l'animation repart à la même image en
+0,5 à 0,8 s.
 
 **Accueil → fiches des écrans** : cadence réelle (« ▶ 55 i/s ») ou raison de la pause
 (« ⏸ en pause : plein écran ») et temps passé en pause. **Statistiques** : CPU et mémoire
@@ -365,6 +437,7 @@ admin). Désactivables dans *Paramètres*.
 | `--duree N` | quitte après N secondes (tests) | — |
 | `--logs niveau` | `error`, `warn`, `info`, `debug`, `trace` | `info` |
 | `--ui` | ouvre la fenêtre de bibliothèque au lieu du fond d'écran | — |
+| `--ui --en-retrait` | ouvre la fenêtre derrière les autres, sans prendre la main (tests) | — |
 
 ### Fichiers
 
@@ -373,6 +446,8 @@ admin). Désactivables dans *Paramètres*.
 | `donnees\config.toml` | configuration (vidéo, actif, fps, langue) — modifiable à la main, appli fermée |
 | `donnees\config.toml.corrompu` | ancienne config illisible mise de côté (l'appli repart des valeurs par défaut) |
 | `donnees\bibliotheque.sqlite` | bibliothèque (vidéos, favoris, tags, métadonnées) |
+| `donnees\scenes\*.36scene` | fonds créés (archive : `scene.json`, image, zones, vignette) |
+| `modeles\*.onnx` | modèles de détection (fournis avec les paquets) |
 | `donnees\vignettes\<id>.png` | vignettes (régénérées si supprimées) |
 | `logs\36wallpapers.log.AAAA-MM-JJ` | journaux du fond d'écran ; statistiques de cadence toutes les 30 s |
 | `logs\36wallpapers-ui.log.AAAA-MM-JJ` | journaux de la fenêtre |
@@ -415,6 +490,8 @@ le passage « zéro copie » prévu à l'étape 10.
 | `crates/wp-codec` | Décodage FFmpeg en boucle (D3D11VA, repli logiciel), décodage du son, analyse et vignettes, encodage, export MP4/WebM, moments forts ; `unsafe` limité au module `hw`. |
 | `crates/wp-capture` | Enregistrement : capture WGC (GPU) + son système WASAPI → NVENC/AAC → MP4, horloge commune ; replay buffer de paquets encodés, zone. |
 | `crates/wp-render` | Rendu wgpu (DX12/Vulkan) : conversion YUV → RVB, cadrage, couleurs, flou, vignettage et fondu de boucle sur le GPU. |
+| `crates/wp-scene` | Scènes : catalogue des effets, shaders WGSL, zones, demandes écrites, contrôle des réponses d'IA, qualité automatique. Sans Windows ni GPU. |
+| `crates/wp-vision` | Détection du décor et des personnages : six modèles ONNX sur le processeur, plus des règles de couleur. |
 | `crates/wp-system` | Icône de notification (FR/EN), démarrage automatique, sélecteurs de fichiers. |
 | `crates/wp-ui` | Fenêtre egui (processus séparé) : bibliothèque, vignettes, éditeur, capture, paramètres. |
 | `crates/app` | Exécutable `36Wallpapers.exe` : sessions par écran, son du fond (synchro, ducking), reconstruction automatique, logs ; `--ui` lance la fenêtre. |
@@ -426,6 +503,12 @@ le passage « zéro copie » prévu à l'étape 10.
 | `installer.bat` / `installer.ps1` | FFmpeg et libclang dans `bin\` (compilation) |
 | `installer-outils.ps1` | WiX 3.14.1 dans `bin\wix` (MSI), cargo-deny et cargo-audit dans `bin\outils` |
 | `demarrer.bat` | compile en release et lance l'appli |
+| `outils\tester-pause.ps1` | essai réel de la pause : fenêtres témoins, plein écran, mémoire, reprise |
+| `outils\tester-bureau.ps1` | essai réel de l'ordre du bureau : icônes, fond animé, fond de Windows |
+| `outils\tester-relance.ps1` | essai réel du second lancement, sur un bureau invisible (version debug) |
+| `cargo run -p wp-vision --example detecter -- modeles sortie image.jpg` | dessine ce que la détection trouve |
+| `cargo run -p wp-render --example film -- scene.36scene sortie.jpg 0 1.5 3` | rend une scène à plusieurs instants |
+| `cargo run -p wp-system --example images -- "lac de montagne"` | essaie les cinq sources d'images (internet) |
 | `verifier.ps1` | format, clippy **sans aucun avertissement**, tests (dont 8 tests par propriétés), `cargo doc` sans avertissement, `cargo audit`, `cargo deny` ; `-Complet` ajoute les tests réels (vidéos de test, NVENC, GPU — affiche deux notifications et met un fichier test à la corbeille) |
 | `empaqueter.ps1` | `dist\36Wallpapers-<version>-portable.zip` ; `-Msi` ajoute `dist\36Wallpapers-<version>.msi` |
 | `.github/workflows/ci.yml` | la même vérification sur GitHub Actions (Windows), plus le zip portable en artefact |
@@ -447,11 +530,12 @@ permettent pas, ou si une texture ne s'ouvre pas, l'appli repasse seule par la R
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 cargo test --workspace
-cargo test -p wp-codec -- --ignored
-cargo test -p wp-capture -- --ignored --nocapture
+cargo test --workspace -- --ignored --test-threads 1
 ```
 
-Le dernier test décode `donnees\test\test_1080p60.mp4` en temps réel. Pour (re)générer
+Les tests réels (dernière ligne) se lancent **un par un** : ensemble, l'export vidéo ralentit ceux qui
+mesurent la lecture en temps réel, et ils échouent à tort. Ils enregistrent l'écran et le micro quelques
+secondes, puis effacent ces fichiers. L'un d'eux décode `donnees\test\test_1080p60.mp4` en temps réel. Pour (re)générer
 cette vidéo de test :
 
 ```
@@ -545,10 +629,12 @@ bin\ffmpeg\bin\ffmpeg.exe -f lavfi -i "gradients=s=1920x1080:r=60:speed=0.02:n=4
 46. Win+L puis se reconnecter : le journal montre « fond en pause … Locked » puis
     « fond relancé ».
 
-47. Paramètres → *Veille profonde* 10 s, puis agrandir une fenêtre sur chaque écran :
-    après 10 s, le journal indique « veille profonde » (Gestionnaire des tâches : la
-    mémoire GPU de 36Wallpapers chute) ; restaurer une fenêtre : la vidéo reprend au même
-    endroit.
+47. Agrandir une fenêtre sur chaque écran, attendre une minute, puis la déplacer : le fond
+    est toujours là et repart aussitôt. Même chose avec deux fenêtres côte à côte.
+    Paramètres → *libérer la mémoire après* 10 s, puis icône → *Pause* : après 10 s, le
+    journal indique « veille profonde » (la mémoire GPU baisse) mais l'image reste
+    affichée ; relancer : la vidéo reprend au même endroit.
+    Essai automatique : `outils\tester-pause.ps1` (environ 1 min).
 48. Clic droit sur une vidéo → *Exporter en vidéo…* → MP4, *Exporter…* : la barre
     d'avancement apparaît en bas ; à la fin, *Afficher* ouvre le dossier. Le fichier
     reproduit les réglages de l'éditeur.
@@ -606,7 +692,71 @@ bin\ffmpeg\bin\ffmpeg.exe -f lavfi -i "gradients=s=1920x1080:r=60:speed=0.02:n=4
     repart, et la fenêtre répond. Si un thread est resté bloqué dans le pilote, le journal
     l'indique (« thread … bloqué : abandonné ») au lieu de geler l'appli.
 
+72. *Créer* → *Paysage d'exemple* : aperçu animé en moins de 3 s ; *Naturel* pose les effets.
+73. *Créer* → une photo de paysage : ciel et eau trouvés et animés ; Ctrl+Z rend l'image nue.
+74. *Zones* → *Peindre* : le trait suit la souris ; clic droit gomme ; molette change la taille.
+75. *Appliquer au bureau*, puis bouger un curseur : le bureau suit.
+76. Musique + ambiance *Concert* : la scène bat en mesure. Souris sur le bureau : regard et parallaxe.
+77. *Paramètres → Création* : dossier des modèles, liste et licences.
+78. *Créer* → une image en hauteur : l'aperçu a la forme de l'image, *Cadre* affiche *Image d'origine* ;
+    *Voir sur l'écran* : image entière au milieu, côtés flous.
+79. *Cadre* → *1920×1080* : *Cadrer* s'allume ; glisser l'image, tirer un coin, tourner la molette ;
+    Ctrl+Z annule un geste à la fois.
+80. Bibliothèque : *Appliquer*, *Modifier* et l'étoile d'une carte répondent au premier clic ; double-clic
+    sur la vignette : appliquer ; clic droit n'importe où sur la carte : menu.
+81. Changer le fond d'écran de Windows pendant que l'animation tourne : elle repasse devant en moins
+    d'une seconde (journal : « ordre rétabli »).
+82. Avec le bureau de RustyFiles : Accueil → *Laisser voir le fond animé* ; l'animation apparaît derrière
+    ses icônes.
+83. L'appli tourne, fenêtre fermée : la relancer depuis le menu Démarrer ouvre sa fenêtre. Recommencer
+    fenêtre réduite, puis cachée par une autre : elle revient devant, sans s'ouvrir deux fois.
+
 ## Pièges rencontrés
+
+- **Ajouter une ligne à un fichier TOML** : la première ligne commençant par `[` n'est pas toujours une
+  section, ce peut être une liste dans une liste. Un réglage simple s'ajoute donc en tête de fichier, et
+  on vérifie que le reste n'a pas changé avant d'écrire.
+- **Images JPEG « Illisible » (jusqu'à la 1.1.0)** : FFmpeg lit un JPEG comme une vidéo de 0,04 s. Chercher
+  l'image à 10 % de sa durée tombait après la fin. Sous une demi-seconde, on prend la première image.
+- **Boutons d'une carte sans effet (jusqu'à la 1.1.0)** : `frame.show(…).response.interact(Sense::click())`
+  enregistre la carte **après** ses boutons, donc au-dessus : egui donne le clic au dernier inscrit. Il
+  faut `scope_builder(UiBuilder::new().sense(…))`, inscrit avant son contenu. Un essai clique partout sur
+  une carte (`every_button_of_a_card_answers`).
+- **Fond de Windows repassé devant (jusqu'à la 1.1.0)** : quand on change de fond Windows, Explorer recrée
+  sa `WorkerW` et la pose devant nos surfaces. L'ordre est contrôlé à chaque ronde (0,5 s) et corrigé en
+  déplaçant **nos** fenêtres, jamais celle d'Explorer.
+- **RustyFiles** couvre tout le bureau avec sa propre fenêtre (fond et icônes). Passer au-dessus cacherait
+  ses icônes ; la bonne voie est son option « Live wallpaper apps », qui guette une fenêtre visible sous
+  Progman. Il ne l'active seul que pour Wallpaper Engine et Lively.
+
+- **Réseaux de personnages dessinés sur des photos** : celui des cheveux et vêtements ne connaît que les
+  dessins ; sur une photo ou un tableau, il colorie n'importe quoi. Pour ces images, on part de la
+  silhouette et des couleurs (mèches, habit, peau). Les aplats du visage disent si c'est un dessin.
+- **Flamme de bougie = blanc pur**, pas orange : une règle « couleur chaude » ne la voit pas. On cherche
+  une goutte blanche, en pointe, entourée d'une lueur chaude.
+- **Escaliers au bord des cheveux** : un mouvement qui s'arrête net au bord de la zone découpe l'image.
+  `zone_soft` fond le bord avant de déplacer.
+- **Paupières noires** : la peau au-dessus d'un œil dessiné, ce sont ses cils. Trop sombre, la teinte de
+  la joue la remplace.
+- **`tract` et les formes ambiguës** : ces modèles déclarent des tailles de sortie contradictoires ;
+  `with_ignore_output_shapes(true).with_ignore_value_info(true)` règle le problème.
+- **The Met a retiré `v1/search`** (octobre 2026) : `v1.1/search`, avec `offset` et `limit`. Chicago refuse
+  les programmes sans l'en-tête `AIC-User-Agent`, qu'il documente.
+- **`ui.vertical` dans `horizontal_wrapped`** ne passe jamais à la ligne : il faut annoncer la taille avec
+  `allocate_ui_with_layout`.
+- **Clics simulés deux fois au même endroit** : winit ignore une position identique. Déplacer le second.
+
+- **Fond remplacé par le papier peint de Windows (jusqu'à la 1.0.1)** : après 30 s derrière
+  une fenêtre agrandie (ou en pause manuelle), la veille profonde détruisait toute la
+  session, **fenêtres comprises**. En écartant la fenêtre, on voyait le fond Windows fixe
+  le temps de tout reconstruire (jusqu'à ~1,5 s). Les fenêtres sont maintenant gardées :
+  une surface DXGI continue d'afficher sa dernière image sans aucun rendu.
+- **wgpu ne rend pas la mémoire tout de suite** : lâcher une texture ne suffit pas, elle
+  n'est détruite qu'au prochain envoi ou `poll`. En pause, plus rien n'est envoyé : il
+  faut appeler `device.poll` soi-même.
+- **`EVENT_OBJECT_LOCATIONCHANGE`** semble idéal pour suivre les fenêtres, mais il est émis
+  à chaque mouvement de la souris. On suit des événements plus rares (premier plan,
+  déplacement, réduction, bureau virtuel) complétés par un contrôle toutes les 0,1 s.
 
 - **Gel après une session de jeu (1.0.0)** : à l'entrée en veille profonde, l'arrêt de
   la session attendait sans limite la fin de ses threads. Un thread resté bloqué dans un
@@ -655,7 +805,7 @@ bin\ffmpeg\bin\ffmpeg.exe -f lavfi -i "gradients=s=1920x1080:r=60:speed=0.02:n=4
   instant 0. Démarrer directement au milieu (reprise après veille, ou boucle découpée dès
   le lancement) décalait toute la chronologie. L'origine est maintenant le début du flux.
 - **La pause ne libère pas la mémoire** : décodeurs, textures et surfaces restent prêts
-  (c'est voulu, pour une reprise instantanée). Seule la veille profonde les rend.
+  (c'est voulu, pour une reprise instantanée). Seule la veille profonde en rend une partie.
 - **Paramètres plus hauts que la fenêtre** : l'onglet défile désormais.
 - **`cat >> /dev/null` dans un script** attend l'entrée standard : une commande de test
   est restée bloquée 5 minutes.

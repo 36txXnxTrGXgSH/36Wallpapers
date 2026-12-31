@@ -124,5 +124,6 @@ proptest! {
         config.save(&path).unwrap();
         prop_assert_eq!(Config::load(&path).unwrap(), config);
         let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_dir(dir);
     }
 }

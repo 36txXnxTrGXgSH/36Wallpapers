@@ -9,8 +9,10 @@ Rust · wgpu (DirectX 12) · FFmpeg · egui. En français, réalisé avec Claude
 
 👉 **Page de présentation : https://36txxnxtrgxgsh.github.io/36Wallpapers/**
 
-> 🔒 **Aucune connexion internet** : 36Wallpapers n'en a pas besoin et n'en ouvre aucune
-> (pas de compte, pas de statistiques, pas de mise à jour automatique, aucun port réseau).
+> 🔒 **Aucune connexion internet sans votre accord** : 36Wallpapers fonctionne entièrement
+> hors ligne (pas de compte, pas de statistiques, pas de mise à jour automatique, aucun port
+> ouvert). Une seule fonction utilise internet, la recherche d'images libres : elle est
+> **coupée d'origine** et n'envoie que les mots tapés, quand vous cliquez sur *Chercher*.
 > Tout reste sur votre PC. Seuls les scripts de **compilation** (`installer.ps1`,
 > `installer-outils.ps1`) téléchargent des outils, et uniquement si vous compilez
 > vous-même.
@@ -55,15 +57,38 @@ faites avec ces exemples.
 - **Son du fond** calé sur l'image, volume général et par vidéo, et **ducking** : le fond
   baisse le son quand une autre application en joue.
 - Icône près de l'horloge : bascule fond animé / fond Windows, pause, choix d'une vidéo,
-  lancement au démarrage de Windows.
+  lancement au démarrage de Windows. Relancer l'application ouvre sa fenêtre.
+
+### Créer un fond animé
+- Partez d'une **image** ou d'un **monde 3D**, puis ajoutez des **effets** : eau, nuages,
+  feu, pluie, neige, lucioles, aurore, lumières, spectre musical… Chacun a ses curseurs, ses
+  couleurs et son lien facultatif avec la **musique** ou la **souris**.
+- **Animation automatique** : l'application trouve le ciel, l'eau, les arbres, le feu, les
+  lampes, la lune, les visages, les cheveux, les animaux, puis les anime. Le calcul se fait
+  sur votre processeur, en quelques secondes, avec six petits modèles fournis (69 Mo).
+- **Cadre au choix** : l'image garde sa définition d'origine, ou s'adapte à celle de l'écran ou à une
+  autre ; on la déplace et on l'agrandit à la souris dans ce cadre.
+- **Personnages** : respiration, clignement des yeux, regard qui suit le curseur, cheveux et
+  vêtements au vent, un réglage par partie.
+- **Demande écrite** : « pluie légère et lucioles vertes », « enlève la brume ».
+- **Images libres** (option) : Wikimedia Commons, WordPress Photos, Art Institute of Chicago,
+  Cleveland Museum of Art, The Met, avec auteur, licence et source gardés dans la scène.
+- **Assistant IA** (option) : Ollama ou LM Studio sur votre PC, ou une autre IA par
+  copier-coller. Un effet écrit par une IA ne peut que calculer une couleur ; il est contrôlé
+  puis essayé à l'écart.
+- **Qualité automatique** : la finesse baisse toute seule sur un PC modeste.
+
+Liste complète : [docs/CONNECTEURS.md](docs/CONNECTEURS.md).
 
 ### Pause intelligente
 - Pause **écran par écran** quand une application est en plein écran (jeu, vidéo) ou
-  qu'une fenêtre agrandie cache le fond ; pause à la session verrouillée et sur batterie.
+  que des fenêtres cachent le fond (agrandie, ou côte à côte) ; pause à la session
+  verrouillée et sur batterie. La dernière image reste affichée et l'animation repart
+  aussitôt.
 - Profils **Qualité / Équilibré / Économie / Personnalisé**.
-- **Veille profonde** : quand tous les écrans sont en pause depuis un moment, les décodeurs
-  et la mémoire graphique sont libérés (≈ 400 Mo de VRAM), puis la vidéo reprend **à la
-  même image** dès qu'un écran redevient visible.
+- **Veille profonde** : pendant un jeu ou une session verrouillée, la mémoire des décodeurs
+  est rendue après un délai, puis la vidéo reprend **à la même image**. Le fond, lui, ne
+  disparaît jamais.
 - Pause manuelle depuis l'icône ou un raccourci.
 
 ### Bibliothèque
@@ -129,8 +154,12 @@ aperçu identique au rendu final :
 
 ## Confidentialité
 
-- **Aucune connexion internet**, aucun compte, aucune télémétrie. La fenêtre et le fond
-  d'écran communiquent entre eux par messages Windows (`WM_COPYDATA`), sans port réseau.
+- **Aucune connexion internet sans votre accord**, aucun compte, aucune télémétrie. La
+  fenêtre et le fond d'écran communiquent entre eux par messages Windows (`WM_COPYDATA`),
+  sans port réseau.
+- Recherche d'images libres : coupée d'origine (*Paramètres → Création*). Activée, elle envoie
+  les mots tapés aux sites choisis, qui voient votre adresse IP comme tout site web.
+- Détection et animation : calculées sur votre PC, vos images n'en sortent jamais.
 - Configuration, bibliothèque (chemins de vos médias), vignettes, captures et journaux
   restent sur votre PC : dans `%LOCALAPPDATA%\36Wallpapers` (version installée) ou dans
   le dossier de l'application (version portable).
@@ -151,17 +180,19 @@ powershell -File empaqueter.ps1 -Msi  # zip portable + MSI dans dist\ (WiX : ins
 - Architecture (processus, crates, flux d'image, threads, code `unsafe`) :
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Analyse technique et étapes de réalisation : [docs/ANALYSE.md](docs/ANALYSE.md).
+- Modèles de détection (à placer dans `modeles\`) : [docs/MODELES.md](docs/MODELES.md).
 - Régénérer les exemples : `outils\generer-exemples.ps1`.
 
-Organisation : un workspace Rust de 8 crates (`wp-core` logique pure et testée, `wp-ffi`
+Organisation : un workspace Rust de 10 crates (`wp-core` logique pure et testée, `wp-ffi`
 seul crate à `unsafe` libre pour Win32/WGC/WASAPI, `wp-codec` FFmpeg, `wp-render` wgpu,
-`wp-capture`, `wp-system`, `wp-ui` egui, `app`). La CI GitHub Actions lance la même
+`wp-scene` effets et scènes, `wp-vision` détection, `wp-capture`, `wp-system`, `wp-ui` egui,
+`app`). La CI GitHub Actions lance la même
 vérification que `verifier.ps1`.
 
 ## Idées pour la suite et évolutions envisagées
 
 Rien de tout cela n'est encore fait ; c'est la liste des pistes étudiées, par ordre de
-priorité. Toutes resteront **sans connexion internet** : ce qui touche au réseau ne
+priorité. Toutes resteront **utilisables hors ligne** : ce qui touche au réseau ne
 fonctionnerait que sur le réseau local, désactivé par défaut.
 
 1. **Playlists et rotation automatique** : changer de fond toutes les X minutes (au hasard
@@ -178,8 +209,8 @@ Autres pistes :
 
 | Idée | Ce que ça apporte |
 |---|---|
-| Fonds réactifs | le fond réagit au son (visualiseur), à la souris (effet de profondeur) ou à l'heure |
-| Fonds générés par shader | animations calculées en temps réel (dégradés, particules, ciel étoilé) : aucune vidéo à stocker, très peu de ressources |
+| Fonds selon l'heure | la scène change de lumière du matin au soir |
+| Vraie profondeur | une carte de profondeur calculée sur le PC, pour une parallaxe qui suit le relief |
 | Télécommande locale | changer de fond, mettre en pause ou sauver un clip depuis une tablette ou un téléphone, sur le réseau local seulement |
 | IA locale | tags automatiques des médias par un modèle de vision exécuté sur la carte graphique, agrandissement des vieux clips basse définition |
 | Écran de verrouillage | une image du fond animé devient aussi le fond de l'écran de verrouillage |

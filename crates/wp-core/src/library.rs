@@ -422,6 +422,8 @@ pub enum Category {
     Clips,
     Gifs,
     Images,
+    /// Scènes animées créées dans l'appli.
+    Scenes,
 }
 
 impl VideoEntry {
@@ -430,6 +432,7 @@ impl VideoEntry {
         match self.kind() {
             MediaKind::Gif => Category::Gifs,
             MediaKind::Image => Category::Images,
+            MediaKind::Scene => Category::Scenes,
             MediaKind::Video if is_inside(&self.path, captures_dir) => Category::Clips,
             MediaKind::Video => Category::Videos,
         }

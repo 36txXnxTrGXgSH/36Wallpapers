@@ -24,7 +24,7 @@ impl SingleInstance {
 
     /// Prend le verrou `name` (ex. `"Interface"` pour la fenêtre de bibliothèque).
     pub fn acquire_named(name: &str) -> Result<Option<Self>> {
-        let full = HSTRING::from(format!("Local\\36Wallpapers.{name}"));
+        let full = HSTRING::from(format!("Local\\36Wallpapers.{name}{}", trial_suffix()));
         // SAFETY: chaîne valide pendant l'appel ; mutex local à la session (`Local\`),
         // pas de droits spéciaux.
         let handle =
@@ -36,6 +36,16 @@ impl SingleInstance {
         let already = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
         let guard = Self { handle };
         Ok(if already { None } else { Some(guard) })
+    }
+}
+
+/// Version de développement seulement : `WP36_ESSAI` donne à une copie d'essai (et aux
+/// processus qu'elle lance) ses propres verrous, sans gêner l'appli de l'utilisateur.
+fn trial_suffix() -> String {
+    if cfg!(debug_assertions) {
+        std::env::var("WP36_ESSAI").map_or_else(|_| String::new(), |name| format!(".{name}"))
+    } else {
+        String::new()
     }
 }
 

@@ -23,6 +23,8 @@
 | 11. Compléments du cahier des charges | ✅ validée (01/12/2026) | micro + choix des périphériques (mixage), encodage AMF / OpenH264 sans NVIDIA, courbes RVB (CPU + GPU), aperçu animé, séquences d'images, désynchronisation, pause manuelle et raccourcis de l'icône, statistiques GPU (compteurs PDH), tests par propriétés (proptest), `cargo doc` / `cargo audit` dans la vérification, ARCHITECTURE.md |
 | 11 bis. Retours | ✅ validés (01/12/2026) | rognage gauche/haut/droite/bas (CPU + GPU, avant cadrage) ; icône ♪ des médias avec bande sonore (migration v4 `has_audio`, vérification en arrière-plan) ; fenêtre Infos (fichier, pistes, codecs, débits, dates, bibliothèque) ; HDR vérifié : écrans en SDR 8 bits, capture HDR en attente |
 | 12. Capture HDR10 | ✅ livrée, à valider | détection DXGI (G2084/P2020), WGC scRGB FP16 → shaders D3D11 → P010 (BT.2020, PQ, plage limitée) → HEVC Main10 NVENC avec métadonnées ; 3440×1440 HDR sans image perdue ; lecture HDR → SDR (GPU et CPU) pour fond, vignettes, aperçu, export |
+| 13. Pause sans disparition du fond | ✅ livrée, à valider (31/12/2026) | fenêtres et dernière image toujours gardées, décodeurs libérés seulement en plein écran ou session verrouillée ; essai `outils\tester-pause.ps1` |
+| 14 à 21. Création de fonds animés | ✅ livrées, à valider (31/12/2026) | scènes, effets, détection locale, personnages, demandes écrites, images libres, assistants IA : [PLAN-CREATION.md](PLAN-CREATION.md), essais : [RAPPORT-TESTS.md](RAPPORT-TESTS.md) |
 
 ## 0. Configuration de développement
 

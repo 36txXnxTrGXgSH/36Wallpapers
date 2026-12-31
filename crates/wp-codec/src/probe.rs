@@ -16,6 +16,8 @@ use crate::CodecError;
 const AV_TIME_BASE: f64 = 1_000_000.0;
 /// Position de la vignette dans la vidéo (évite les écrans noirs d'introduction).
 const THUMBNAIL_POSITION: f64 = 0.1;
+/// En dessous de cette durée (µs), la première image sert de vignette.
+const SHORT: i64 = 500_000;
 /// Nombre maximal de paquets lus pour obtenir une image décodée.
 const MAX_PACKETS: usize = 500;
 
@@ -165,9 +167,12 @@ pub fn thumbnail(path: &Path, max_width: u32) -> Result<Thumbnail, CodecError> {
         .decoder()
         .video()?;
 
+    // FFmpeg voit une image JPEG comme une vidéo d'une image (0,04 s) : la chercher plus
+    // loin que le début, c'est passer après la fin.
+    let short = input.duration() < SHORT;
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let target = (input.duration() as f64 * THUMBNAIL_POSITION) as i64;
-    if target > 0 && input.seek(target, ..target).is_err() {
+    if target > 0 && !short && input.seek(target, ..target).is_err() {
         tracing::debug!(fichier = %path.display(), "positionnement impossible, première image utilisée");
     }
     // Vignette : la première image après l'image clé suffit.
@@ -317,6 +322,16 @@ mod tests {
         assert_eq!(thumbnail_size(200, 100, 320), (200, 100));
         assert_eq!(thumbnail_size(1080, 1920, 320), (320, 568));
         assert_eq!(thumbnail_size(3, 1, 320), (2, 2));
+    }
+
+    #[test]
+    fn a_jpeg_picture_has_a_thumbnail() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/essai.jpg");
+        let meta = probe(&path).unwrap();
+        assert_eq!((meta.width, meta.height), (48, 64));
+        let thumb = thumbnail(&path, 320).unwrap();
+        assert_eq!((thumb.width, thumb.height), (48, 64));
+        assert!(thumb.rgba[0] > 150 && thumb.rgba[1] < 90, "rouge attendu");
     }
 
     #[test]

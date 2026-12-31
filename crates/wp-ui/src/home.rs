@@ -3,11 +3,97 @@
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Vec2};
 use wp_core::fit::Span;
+use wp_core::i18n::Texts;
+use wp_core::media::MediaKind;
 use wp_core::performance::PauseReason;
 use wp_core::stats::{self, Stats};
 use wp_ffi::monitors::Monitor;
+use wp_system::rustyfiles;
 
 use super::{ACCENT, Tab, UiApp, same_path};
+
+/// Bureau dessiné par un autre programme, devant le fond animé.
+#[derive(Debug, Default)]
+pub(super) struct Cover {
+    found: Option<Hidden>,
+    seen_at: Option<std::time::Instant>,
+    /// Résultat du bouton : vrai si RustyFiles a été réglé.
+    fixed: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Hidden {
+    /// RustyFiles, avec ses réglages à portée de main ou non.
+    RustyFiles(Option<std::path::PathBuf>),
+    Other(String),
+}
+
+impl Hidden {
+    fn look() -> Option<Self> {
+        let program = wp_ffi::desktop::desktop_cover()?.program;
+        if program != rustyfiles::PROGRAM {
+            return Some(Self::Other(program));
+        }
+        let settings = rustyfiles::settings_path();
+        let shows = settings
+            .as_deref()
+            .and_then(rustyfiles::shows_live_wallpapers);
+        // Déjà réglé : son bureau se rend transparent tout seul.
+        (shows != Some(true)).then_some(Self::RustyFiles(settings.filter(|_| shows.is_some())))
+    }
+}
+
+impl Cover {
+    fn refresh(&mut self) {
+        let every = std::time::Duration::from_secs(2);
+        if self.seen_at.is_none_or(|t| t.elapsed() >= every) {
+            self.seen_at = Some(std::time::Instant::now());
+            self.found = Hidden::look();
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, t: &Texts) {
+        let warn = Color32::from_rgb(230, 170, 60);
+        let wrapped = |ui: &mut egui::Ui, text: RichText| {
+            ui.add(egui::Label::new(text).wrap());
+        };
+        if self.fixed == Some(true) {
+            wrapped(
+                ui,
+                RichText::new(t.cover_fixed).color(Color32::from_rgb(90, 190, 120)),
+            );
+            return;
+        }
+        let Some(found) = self.found.clone() else {
+            return;
+        };
+        egui::Frame::group(ui.style()).show(ui, |ui| match found {
+            Hidden::RustyFiles(settings) => {
+                wrapped(ui, RichText::new(t.cover_hides).color(warn).strong());
+                match settings.filter(|_| self.fixed.is_none()) {
+                    Some(path) => {
+                        if ui.button(t.cover_fix).clicked() {
+                            let done = rustyfiles::show_live_wallpapers(&path);
+                            match &done {
+                                Ok(()) => tracing::info!("RustyFiles laisse voir le fond animé"),
+                                Err(err) => tracing::warn!(%err, "RustyFiles non réglé"),
+                            }
+                            self.fixed = Some(done.is_ok());
+                        }
+                        wrapped(ui, RichText::new(t.cover_rustyfiles).weak());
+                    }
+                    None => wrapped(ui, RichText::new(t.cover_failed)),
+                }
+            }
+            Hidden::Other(program) => {
+                wrapped(
+                    ui,
+                    RichText::new(format!("{} {program}", t.cover_maybe)).color(warn),
+                );
+            }
+        });
+    }
+}
 
 /// Action demandée depuis l'Accueil.
 enum HomeAction {
@@ -31,6 +117,10 @@ impl UiApp {
                     ui.heading(t.home_title);
                     if !self.config.active {
                         ui.colored_label(Color32::from_rgb(230, 170, 60), t.home_inactive);
+                    }
+                    if self.config.active {
+                        self.cover.refresh();
+                        self.cover.ui(ui, t);
                     }
                     ui.add_space(8.0);
                     self.screens_diagram(ui, ctx, &monitors);
@@ -182,22 +272,26 @@ impl UiApp {
                 // Même cadrage que sur le bureau (remplir / adapter / zoom, panorama).
                 let size = entry.size().unwrap_or((16, 9));
                 let screen = (m.rect.width, m.rect.height);
-                let uv = match canvas.filter(|_| !own) {
-                    Some((cx, cy, cw, ch)) => Span {
-                        canvas: (cw, ch),
-                        offset: (
-                            u32::try_from(m.rect.x - cx).unwrap_or(0),
-                            u32::try_from(m.rect.y - cy).unwrap_or(0),
-                        ),
-                    }
-                    .apply(settings.uv_transform(size, (cw, ch)), screen),
-                    None => settings.uv_transform(size, screen),
-                };
-                let uv_rect = Rect::from_min_max(
-                    Pos2::new(uv.offset[0], uv.offset[1]),
-                    Pos2::new(uv.offset[0] + uv.scale[0], uv.offset[1] + uv.scale[1]),
-                );
-                painter.image(texture.id(), rect, uv_rect, Color32::WHITE);
+                if entry.kind() == MediaKind::Scene {
+                    draw_scene(&painter, &texture, rect);
+                } else {
+                    let uv = match canvas.filter(|_| !own) {
+                        Some((cx, cy, cw, ch)) => Span {
+                            canvas: (cw, ch),
+                            offset: (
+                                u32::try_from(m.rect.x - cx).unwrap_or(0),
+                                u32::try_from(m.rect.y - cy).unwrap_or(0),
+                            ),
+                        }
+                        .apply(settings.uv_transform(size, (cw, ch)), screen),
+                        None => settings.uv_transform(size, screen),
+                    };
+                    let uv_rect = Rect::from_min_max(
+                        Pos2::new(uv.offset[0], uv.offset[1]),
+                        Pos2::new(uv.offset[0] + uv.scale[0], uv.offset[1] + uv.scale[1]),
+                    );
+                    painter.image(texture.id(), rect, uv_rect, Color32::WHITE);
+                }
             } else if used {
                 // Dégradé de démonstration (aucune vidéo).
                 painter.rect_filled(rect, 6.0, Color32::from_rgb(40, 55, 90));
@@ -404,8 +498,30 @@ fn reason_text(t: &wp_core::i18n::Texts, reason: PauseReason) -> &'static str {
         PauseReason::Fullscreen => t.reason_fullscreen,
         PauseReason::FullscreenElsewhere => t.reason_fullscreen_elsewhere,
         PauseReason::Maximized => t.reason_maximized,
+        PauseReason::Hidden => t.reason_hidden,
         PauseReason::Locked => t.reason_locked,
         PauseReason::Battery => t.reason_battery,
         PauseReason::Manual => t.reason_manual,
     }
+}
+
+/// Une scène a déjà sa forme : sa vignette est montrée en entier, sur une copie sombre
+/// d'elle-même si l'écran est d'une autre forme.
+fn draw_scene(painter: &egui::Painter, texture: &egui::TextureHandle, screen: Rect) {
+    let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    let size = texture.size_vec2().max(Vec2::splat(1.0));
+    let fitted = size * (screen.width() / size.x).min(screen.height() / size.y);
+    let seen = fitted / screen.size();
+    // Couvrir l'écran = la même chose, dans l'autre sens.
+    let cover = Rect::from_center_size(
+        Pos2::new(0.5, 0.5),
+        Vec2::new(seen.y, seen.x).min(Vec2::splat(1.0)),
+    );
+    painter.image(texture.id(), screen, cover, Color32::from_gray(70));
+    painter.image(
+        texture.id(),
+        Rect::from_center_size(screen.center(), fitted),
+        whole,
+        Color32::WHITE,
+    );
 }

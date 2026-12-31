@@ -69,6 +69,8 @@ pub struct Config {
     pub performance: crate::performance::PerformanceConfig,
     /// Réglages de l'éditeur appliqués au fond d'écran actuel (section `[wallpaper]`).
     pub wallpaper: WallpaperSettings,
+    /// Onglet Créer (section `[creation]`).
+    pub creation: CreationConfig,
     /// Fonds propres à certains écrans (sections `[[displays]]`) ; les autres écrans
     /// affichent le fond commun (`video` + `wallpaper`).
     pub displays: Vec<ScreenWallpaper>,
@@ -169,7 +171,38 @@ impl Default for Config {
             audio: AudioConfig::default(),
             performance: crate::performance::PerformanceConfig::default(),
             wallpaper: WallpaperSettings::default(),
+            creation: CreationConfig::default(),
             displays: Vec::new(),
+        }
+    }
+}
+
+/// Création de fonds animés.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CreationConfig {
+    /// Chercher tout seul le ciel, l'eau, les personnages… dans une image ouverte.
+    pub auto_detect: bool,
+    /// Dossier des modèles de détection ; absent = `modeles` à côté de l'application.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models_dir: Option<PathBuf>,
+    /// Recherche d'images libres sur internet. **Coupée d'origine** : tant qu'elle l'est,
+    /// l'application n'ouvre aucune connexion.
+    pub image_search: bool,
+    /// Adresse d'un assistant local (Ollama ou LM Studio), sur ce PC.
+    pub assistant_url: String,
+    /// Modèle choisi dans cet assistant ; vide = le premier disponible.
+    pub assistant_model: String,
+}
+
+impl Default for CreationConfig {
+    fn default() -> Self {
+        Self {
+            auto_detect: true,
+            models_dir: None,
+            image_search: false,
+            assistant_url: "http://127.0.0.1:11434".to_owned(),
+            assistant_model: String::new(),
         }
     }
 }

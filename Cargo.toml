@@ -3,10 +3,10 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/wp-core", "crates/wp-ffi", "crates/wp-codec", "crates/wp-capture", "crates/wp-render", "crates/wp-system", "crates/wp-ui", "crates/app"]
+members = ["crates/wp-core", "crates/wp-ffi", "crates/wp-codec", "crates/wp-capture", "crates/wp-render", "crates/wp-scene", "crates/wp-system", "crates/wp-ui", "crates/wp-vision", "crates/app"]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.1.3"
 edition = "2024"
 rust-version = "1.99"
 license-file = "LICENSE"
@@ -18,7 +18,9 @@ wp-capture = { path = "crates/wp-capture" }
 wp-codec = { path = "crates/wp-codec" }
 wp-ffi = { path = "crates/wp-ffi" }
 wp-render = { path = "crates/wp-render" }
+wp-scene = { path = "crates/wp-scene" }
 wp-system = { path = "crates/wp-system" }
+wp-vision = { path = "crates/wp-vision" }
 wp-ui = { path = "crates/wp-ui" }
 
 anyhow = "1"
@@ -44,6 +46,16 @@ unwrap_used = "warn"
 expect_used = "warn"
 dbg_macro = "warn"
 todo = "warn"
+
+# Essais : les images se lisent et se réduisent des dizaines de fois plus vite.
+[profile.dev.package.wp-scene]
+opt-level = 2
+
+[profile.dev.package.wp-vision]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
 lto = "fat"

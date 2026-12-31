@@ -5,9 +5,11 @@
 //!   est partagée avec d'autres services).
 //! - [`VideoRenderer`] : affiche des images NV12 (conversion YUV → RVB et recadrage sur
 //!   le GPU).
+//! - [`scene`] : scènes de l'onglet Créer, à l'écran ou en mémoire.
 //! - [`GradientRenderer`] : dégradé animé, affiché quand aucune vidéo n'est choisie.
 
 mod gradient;
+pub mod scene;
 mod shared;
 mod surface;
 mod video;
@@ -28,6 +30,8 @@ pub enum RenderError {
     CreateSurface(#[from] wgpu::CreateSurfaceError),
     #[error("la surface n'est pas compatible avec l'adaptateur choisi")]
     SurfaceUnsupported,
+    #[error("scène : {0}")]
+    Scene(String),
     #[error("surface perdue définitivement : {0}")]
     SurfaceFatal(wgpu::SurfaceError),
 }
@@ -64,20 +68,31 @@ pub struct GpuContext {
 impl GpuContext {
     /// Initialise le GPU haute performance avec le backend demandé.
     pub fn new(backend: Backend) -> Result<Arc<Self>, RenderError> {
+        Self::open(backend, false)
+    }
+
+    /// Contexte calculé par le processeur (WARP) : essais sur un PC sans carte graphique.
+    pub fn software() -> Result<Arc<Self>, RenderError> {
+        Self::open(Backend::Dx12, true)
+    }
+
+    fn open(backend: Backend, software: bool) -> Result<Arc<Self>, RenderError> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: backend.to_wgpu(),
             ..Default::default()
         });
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
+            force_fallback_adapter: software,
             compatible_surface: None,
         }))?;
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("36Wallpapers"),
                 // NV12 : affichage zéro copie des images du décodeur, si le GPU le permet.
-                required_features: adapter.features() & wgpu::Features::TEXTURE_FORMAT_NV12,
+                // Mesure du temps de calcul : qualité automatique des scènes.
+                required_features: adapter.features()
+                    & (wgpu::Features::TEXTURE_FORMAT_NV12 | wgpu::Features::TIMESTAMP_QUERY),
                 required_limits: wgpu::Limits::default(),
                 // Fond d'écran : on privilégie une faible empreinte mémoire à la vitesse d'allocation.
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
@@ -142,5 +157,6 @@ mod shader_tests {
     fn shaders_are_valid_wgsl() {
         validate(include_str!("video.wgsl"));
         validate(include_str!("gradient.wgsl"));
+        validate(include_str!("blit.wgsl"));
     }
 }

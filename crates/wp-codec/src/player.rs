@@ -132,7 +132,12 @@ impl VideoPlayer {
 
     /// Met en pause ou relance la lecture (sans perdre la position).
     pub fn set_paused(&self, paused: bool) {
-        self.paused.store(paused, Ordering::Relaxed);
+        if self.paused.swap(paused, Ordering::Relaxed) && !paused {
+            // Reprise immédiate, sans attendre la fin du petit somme du décodeur.
+            if let Some(thread) = &self.thread {
+                thread.thread().unpark();
+            }
+        }
     }
 
     /// Temps média de la dernière image affichée (pour reprendre après une veille).
@@ -895,7 +900,8 @@ impl Clock {
             if self.paused.load(Ordering::Relaxed) {
                 let since = Instant::now();
                 while self.paused.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(50));
+                    // Réveillé par `VideoPlayer::set_paused` ; le délai sert à voir l'arrêt.
+                    std::thread::park_timeout(Duration::from_millis(100));
                 }
                 // Le temps passé en pause ne compte pas : reprise sans saut.
                 origin += since.elapsed();

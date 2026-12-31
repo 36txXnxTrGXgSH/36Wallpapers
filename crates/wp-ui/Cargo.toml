@@ -15,7 +15,10 @@ tracing.workspace = true
 wp-codec.workspace = true
 wp-core.workspace = true
 wp-ffi.workspace = true
+wp-render.workspace = true
+wp-scene.workspace = true
 wp-system.workspace = true
+wp-vision.workspace = true
 
 [lints]
 workspace = true

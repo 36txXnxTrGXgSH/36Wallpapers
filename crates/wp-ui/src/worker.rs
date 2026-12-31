@@ -82,10 +82,43 @@ impl Worker {
 }
 
 fn analyze(job: &Job) -> anyhow::Result<MediaMeta> {
+    if wp_scene::is_scene(&job.path) {
+        return analyze_scene(job);
+    }
     let meta = wp_codec::probe(&job.path)?;
     let thumb = wp_codec::thumbnail(&job.path, THUMBNAIL_WIDTH)?;
     crate::thumbs::save(&crate::thumbs::path_for(job.id), &thumb)?;
     Ok(meta)
+}
+
+/// Une scène porte sa propre vignette, dessinée à l'enregistrement.
+fn analyze_scene(job: &Job) -> anyhow::Result<MediaMeta> {
+    let bundle = wp_scene::Bundle::load(&job.path)?;
+    let picture = bundle.decode_picture();
+    // Un monde 3D n'a pas de taille : il se calcule à celle de l'écran.
+    let size = match (&bundle.scene.background, &bundle.scene.canvas) {
+        (wp_scene::Background::Picture { .. }, Some(canvas)) => (canvas.width, canvas.height),
+        (wp_scene::Background::Picture { .. }, None) => (picture.width, picture.height),
+        _ => (0, 0),
+    };
+    let preview = wp_scene::Bundle::load_preview(&job.path)?.unwrap_or(picture);
+    let preview = preview.fitted(THUMBNAIL_WIDTH);
+    crate::thumbs::save(
+        &crate::thumbs::path_for(job.id),
+        &wp_codec::Thumbnail {
+            width: preview.width,
+            height: preview.height,
+            rgba: preview.rgba,
+        },
+    )?;
+    Ok(MediaMeta {
+        duration: 0.0,
+        width: size.0,
+        height: size.1,
+        fps: 0.0,
+        codec: "36scene".into(),
+        has_audio: false,
+    })
 }
 
 /// Largeur des images d'aperçu de l'éditeur.

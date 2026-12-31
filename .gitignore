@@ -3,3 +3,5 @@
 /donnees
 /logs
 /dist
+# Modeles de detection (69 Mo) : livres dans les paquets, pas dans le depot.
+/modeles

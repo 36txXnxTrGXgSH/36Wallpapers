@@ -7,6 +7,8 @@ use std::path::Path;
 pub const VIDEO_EXTENSIONS: [&str; 7] = ["mp4", "webm", "mkv", "mov", "avi", "m4v", "wmv"];
 /// Extensions d'images fixes reconnues.
 pub const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "bmp", "tif"];
+/// Scènes créées dans l'onglet Créer.
+pub const SCENE_EXTENSIONS: [&str; 1] = ["36scene"];
 /// GIF animés.
 pub const GIF_EXTENSIONS: [&str; 1] = ["gif"];
 
@@ -16,10 +18,12 @@ pub enum MediaKind {
     Video,
     Gif,
     Image,
+    /// Scène animée créée dans l'appli.
+    Scene,
 }
 
 impl MediaKind {
-    pub const ALL: [Self; 3] = [Self::Video, Self::Gif, Self::Image];
+    pub const ALL: [Self; 4] = [Self::Video, Self::Gif, Self::Image, Self::Scene];
 
     pub fn of(path: &Path) -> Self {
         let ext = path
@@ -30,6 +34,8 @@ impl MediaKind {
             Self::Gif
         } else if IMAGE_EXTENSIONS.contains(&ext.as_str()) {
             Self::Image
+        } else if SCENE_EXTENSIONS.contains(&ext.as_str()) {
+            Self::Scene
         } else {
             Self::Video
         }
@@ -45,6 +51,7 @@ impl MediaKind {
             .iter()
             .chain(&IMAGE_EXTENSIONS)
             .chain(&GIF_EXTENSIONS)
+            .chain(&SCENE_EXTENSIONS)
             .any(|x| *x == ext)
     }
 }
@@ -55,6 +62,7 @@ pub fn all_extensions() -> Vec<&'static str> {
         .iter()
         .chain(&GIF_EXTENSIONS)
         .chain(&IMAGE_EXTENSIONS)
+        .chain(&SCENE_EXTENSIONS)
         .copied()
         .chain(std::iter::once(crate::pack::EXTENSION))
         .collect()
@@ -223,6 +231,7 @@ mod tests {
         assert_eq!(MediaKind::of(Path::new("a.MP4")), MediaKind::Video);
         assert_eq!(MediaKind::of(Path::new("a.gif")), MediaKind::Gif);
         assert_eq!(MediaKind::of(Path::new("a.JPEG")), MediaKind::Image);
+        assert_eq!(MediaKind::of(Path::new("a.36scene")), MediaKind::Scene);
         assert!(MediaKind::is_supported(Path::new("x.webp")));
         assert!(!MediaKind::is_supported(Path::new("x.txt")));
     }

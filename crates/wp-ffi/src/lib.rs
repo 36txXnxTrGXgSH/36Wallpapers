@@ -17,6 +17,8 @@ pub mod desktop;
 pub mod events;
 pub mod gpu_meter;
 pub mod hdr;
+pub mod http;
+pub mod input;
 pub mod instance;
 pub mod ipc;
 pub mod monitors;

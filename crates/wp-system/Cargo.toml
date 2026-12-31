@@ -12,12 +12,16 @@ rfd = "0.15"
 thiserror.workspace = true
 tracing.workspace = true
 wp-core.workspace = true
+wp-ffi.workspace = true
+wp-scene.workspace = true
 tray-icon.workspace = true
 windows-registry = "0.5"
 windows-result = "0.3"
 global-hotkey = "0.7"
 tauri-winrt-notification = "0.7"
 png = "0.17"
+serde_json = "1"
+toml = "0.9"
 
 [lints]
 workspace = true

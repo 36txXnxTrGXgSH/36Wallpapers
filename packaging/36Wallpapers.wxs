@@ -25,6 +25,7 @@
           <Directory Id="INSTALLDIR" Name="36Wallpapers">
             <Directory Id="DocsDir" Name="docs" />
             <Directory Id="LicDir" Name="licences" />
+            <Directory Id="ModelsDir" Name="modeles" />
           </Directory>
         </Directory>
       </Directory>
@@ -51,6 +52,8 @@
         <File Id="Lisezmoi" Source="$(var.Source)\docs\LISEZ-MOI.md" />
         <File Id="Analyse" Source="$(var.Source)\docs\ANALYSE.md" />
         <File Id="Architecture" Source="$(var.Source)\docs\ARCHITECTURE.md" />
+        <File Id="Connecteurs" Source="$(var.Source)\docs\CONNECTEURS.md" />
+        <File Id="ModelesDoc" Source="$(var.Source)\docs\MODELES.md" />
         <RegistryValue Root="HKCU" Key="Software\36Wallpapers" Name="docs"
                        Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RmDocs" On="uninstall" />
@@ -60,10 +63,25 @@
       <Component Id="Licences" Guid="E2B7A0C4-5D1E-4F6B-8C3A-36A0B7C1D2E4">
         <File Id="FfmpegLicence" Source="$(var.Source)\licences\FFmpeg-LGPL.txt" />
         <File Id="Notice" Source="$(var.Source)\licences\AVIS.txt" />
+        <File Id="NoticeTiers" Source="$(var.Source)\licences\NOTICE.md" />
+        <File Id="ModelesLicences" Source="$(var.Source)\licences\Modeles.txt" />
         <File Id="AppLicence" Source="$(var.Source)\licences\36Wallpapers.txt" />
         <RegistryValue Root="HKCU" Key="Software\36Wallpapers" Name="licences"
                        Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RmLic" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="ModelsDir">
+      <Component Id="Models" Guid="A3D0F6B7-91C4-4E2A-B5D8-7F1E60C29B34">
+        <File Id="MDecor" Source="$(var.Source)\modeles\decor.onnx" />
+        <File Id="MVisage" Source="$(var.Source)\modeles\visage.onnx" />
+        <File Id="MVisageDessine" Source="$(var.Source)\modeles\visage-dessine.onnx" />
+        <File Id="MPersonnage" Source="$(var.Source)\modeles\personnage-dessine.onnx" />
+        <File Id="MCorps" Source="$(var.Source)\modeles\corps.onnx" />
+        <File Id="MAnimal" Source="$(var.Source)\modeles\animal.onnx" />
+        <RegistryValue Root="HKCU" Key="Software\36Wallpapers" Name="modeles"
+                       Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RmModels" On="uninstall" />
       </Component>
     </DirectoryRef>
     <DirectoryRef Id="ProgramMenuFolder">
@@ -79,6 +97,7 @@
       <ComponentRef Id="App" />
       <ComponentRef Id="Docs" />
       <ComponentRef Id="Licences" />
+      <ComponentRef Id="Models" />
       <ComponentRef Id="Shortcut" />
     </Feature>
 

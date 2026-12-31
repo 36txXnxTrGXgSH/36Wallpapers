@@ -9,23 +9,97 @@ use wp_core::library::{VideoEntry, format_duration};
 use wp_core::media::{self, Aspect, MediaKind};
 use wp_ffi::time::LocalTime;
 
+use super::create_words as w;
 use super::{ACCENT, UiApp};
 
 /// Ce que montre la fenêtre (lu une fois à l'ouverture).
 #[derive(Debug, Clone)]
 pub(super) struct InfoView {
     entry: VideoEntry,
-    info: Result<MediaInfo, String>,
+    info: Result<Content, String>,
     bytes: Option<u64>,
     created: Option<SystemTime>,
     modified: Option<SystemTime>,
+}
+
+/// Contenu du fichier : pistes d'une vidéo, ou composition d'une scène.
+#[derive(Debug, Clone)]
+enum Content {
+    Media(MediaInfo),
+    Scene(Box<SceneInfo>),
+}
+
+/// Composition d'une scène créée dans l'application.
+#[derive(Debug, Clone)]
+struct SceneInfo {
+    scene: wp_scene::Scene,
+    /// Taille de l'image, s'il y en a une.
+    picture: Option<(u32, u32)>,
+}
+
+impl SceneInfo {
+    fn load(path: &std::path::Path) -> Result<Self, String> {
+        let bundle = wp_scene::Bundle::load(path).map_err(|e| e.to_string())?;
+        let picture = bundle.picture.is_some().then(|| {
+            let picture = bundle.decode_picture();
+            (picture.width, picture.height)
+        });
+        Ok(Self {
+            scene: bundle.scene,
+            picture,
+        })
+    }
+
+    /// Lignes « nom, valeur » de la fenêtre.
+    fn rows(&self, lang: wp_core::i18n::Language) -> Vec<(&'static str, String)> {
+        let background = match &self.scene.background {
+            wp_scene::Background::Picture { .. } => w::BG_PICTURE.get(lang).to_owned(),
+            wp_scene::Background::Colors { .. } => w::BG_COLORS.get(lang).to_owned(),
+            wp_scene::Background::World { id, .. } => wp_scene::stage::world(id)
+                .map_or_else(|| id.clone(), |e| e.name.get(lang).to_owned()),
+        };
+        let effects: Vec<String> = self
+            .scene
+            .layers
+            .iter()
+            .filter(|l| l.on)
+            .map(|l| super::create_panels::layer_name(l, &self.scene, lang))
+            .collect();
+        let mut rows = vec![(w::BACKGROUND.get(lang), background)];
+        if let Some((width, height)) = self.picture {
+            rows.push((w::BG_PICTURE.get(lang), format!("{width}×{height}")));
+            let frame = self.scene.canvas.as_ref().map_or_else(
+                || w::FRAME_NONE.get(lang).to_owned(),
+                |c| format!("{}×{}", c.width, c.height),
+            );
+            rows.push((w::FRAME.get(lang), frame));
+        }
+        rows.push((
+            w::TAB_EFFECTS.get(lang),
+            if effects.is_empty() {
+                "—".to_owned()
+            } else {
+                effects.join(", ")
+            },
+        ));
+        if let Some(credit) = &self.scene.credit {
+            rows.push((w::CREDIT.get(lang), credit.line()));
+        }
+        rows
+    }
 }
 
 impl InfoView {
     pub(super) fn load(entry: &VideoEntry) -> Self {
         let meta = std::fs::metadata(&entry.path).ok();
         Self {
-            info: wp_codec::media_info(&entry.path).map_err(|e| e.to_string()),
+            info: if entry.kind() == MediaKind::Scene {
+                SceneInfo::load(&entry.path).map(|s| Content::Scene(Box::new(s)))
+            } else {
+                wp_codec::media_info(&entry.path)
+                    .map(Content::Media)
+                    .map_err(|e| e.to_string())
+            },
             bytes: meta.as_ref().map(std::fs::Metadata::len),
             created: meta.as_ref().and_then(|m| m.created().ok()),
             modified: meta.as_ref().and_then(|m| m.modified().ok()),
@@ -126,6 +200,7 @@ impl UiApp {
                         MediaKind::Video => t.kind_video,
                         MediaKind::Gif => t.kind_gif,
                         MediaKind::Image => t.kind_image,
+                        MediaKind::Scene => t.kind_scene,
                     };
                     let ext = path
                         .extension()
@@ -139,7 +214,17 @@ impl UiApp {
 
             ui.heading(t.info_content);
             match &view.info {
-                Ok(info) => {
+                Ok(Content::Scene(scene)) => {
+                    egui::Grid::new("infos-contenu")
+                        .num_columns(2)
+                        .spacing([16.0, 4.0])
+                        .show(ui, |ui| {
+                            for (label, value) in scene.rows(self.config.language) {
+                                row(ui, label, value);
+                            }
+                        });
+                }
+                Ok(Content::Media(info)) => {
                     egui::Grid::new("infos-contenu")
                         .num_columns(2)
                         .spacing([16.0, 4.0])
@@ -266,5 +351,23 @@ mod tests {
         assert_eq!(bitrate_text(40_000_000), "40,0 Mb/s");
         assert_eq!(bitrate_text(192_000), "192 kb/s");
         assert_eq!(bitrate_text(0), "—");
+    }
+
+    #[test]
+    fn a_scene_describes_itself() {
+        let dir = std::env::temp_dir().join(format!("36wp-infos-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Lac.36scene");
+        let mut bundle = wp_scene::sample::scene(320, 180).unwrap();
+        wp_scene::presets::animate(&mut bundle.scene, wp_scene::presets::Style::ALL[1]);
+        bundle.save(&path).unwrap();
+        let rows = SceneInfo::load(&path)
+            .unwrap()
+            .rows(wp_core::i18n::Language::Fr);
+        let text = format!("{rows:?}");
+        assert!(text.contains("320×180"), "{text}");
+        assert!(text.contains("Eau vivante"), "{text}");
+        assert!(SceneInfo::load(&dir.join("absente.36scene")).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

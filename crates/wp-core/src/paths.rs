@@ -62,9 +62,27 @@ pub fn captures_dir() -> PathBuf {
     data_dir().join("captures")
 }
 
+/// Scènes créées dans l'onglet Créer (`.36scene`).
+pub fn scenes_dir() -> PathBuf {
+    data_dir().join("scenes")
+}
+
 /// Dossier des presets de l'utilisateur.
 pub fn presets_dir() -> PathBuf {
     data_dir().join("presets")
+}
+
+/// Dossier des modèles de détection : celui des réglages, sinon `modeles` à côté de l'exe
+/// (application installée ou portable) ou à la racine.
+pub fn models_dir(chosen: Option<&Path>) -> PathBuf {
+    if let Some(dir) = chosen {
+        return dir.to_owned();
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("modeles")))
+        .filter(|d| d.is_dir())
+        .unwrap_or_else(|| app_root().join("modeles"))
 }
 
 fn find_root(start: &Path) -> Option<PathBuf> {

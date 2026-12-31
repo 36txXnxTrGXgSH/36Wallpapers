@@ -1,4 +1,4 @@
-//! Application egui : onglets Accueil, Bibliothèque, Capture et Paramètres.
+//! Application egui : onglets Accueil, Bibliothèque, Créer, Capture et Paramètres.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -18,6 +18,20 @@ use capture_tab::{CaptureState, RECORD_RED};
 // Onglet Capture : module enfant, pour accéder à l'état de la fenêtre.
 #[path = "capture_tab.rs"]
 mod capture_tab;
+#[path = "create.rs"]
+mod create;
+#[path = "create_assistant.rs"]
+mod create_assistant;
+#[path = "create_frame.rs"]
+mod create_frame;
+#[path = "create_panels.rs"]
+mod create_panels;
+#[path = "create_search.rs"]
+mod create_search;
+#[path = "create_settings.rs"]
+mod create_settings;
+#[path = "create_words.rs"]
+mod create_words;
 #[path = "editor.rs"]
 mod editor;
 #[path = "home.rs"]
@@ -42,6 +56,7 @@ const ACCENT: Color32 = Color32::from_rgb(120, 170, 255);
 enum Tab {
     Home,
     Library,
+    Create,
     Capture,
     Settings,
 }
@@ -57,6 +72,10 @@ enum CardAction {
     ShowInFolder(PathBuf),
     ExportVideo(i64),
     Info(i64),
+    /// Animer une image (ou reprendre une scène) dans l'onglet Créer.
+    Create(PathBuf),
+    /// Réglages mis en avant d'une scène.
+    QuickSettings(PathBuf),
     ExportPack(i64),
     Highlights(i64),
     Remove(i64),
@@ -94,6 +113,8 @@ pub struct UiApp {
     /// Écrans branchés (relus toutes les 2 s).
     monitors: Vec<Monitor>,
     monitors_at: Option<Instant>,
+    /// Programme dont le bureau cache le nôtre (relu de temps en temps sur l'Accueil).
+    cover: home::Cover,
     /// Filtre « adapté à l'écran » (clé d'écran).
     fits_screen: Option<String>,
     /// Écran pour lequel on choisit un fond dans la bibliothèque (depuis l'Accueil).
@@ -122,6 +143,8 @@ pub struct UiApp {
     hotkey_draft: Option<wp_core::config::HotkeyConfig>,
     /// Vidéo en cours d'édition (remplace la grille de l'onglet Bibliothèque).
     editor: Option<editor::EditorState>,
+    /// Scène ouverte dans l'onglet Créer.
+    create: create::CreateState,
     frame_preview: crate::worker::FramePreview,
 }
 
@@ -129,50 +152,9 @@ impl UiApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> anyhow::Result<Self> {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         install_fallback_fonts(&cc.egui_ctx);
-        let config_path = paths::config_path();
-        let config = Config::load(&config_path).unwrap_or_default();
         let library =
             Library::open(&paths::library_path()).context("ouverture de la bibliothèque")?;
-        let mut app = Self {
-            config_mtime: mtime(&config_path),
-            config,
-            config_path,
-            last_config_poll: Instant::now(),
-            library,
-            entries: Vec::new(),
-            query: Query {
-                captures_dir: paths::captures_dir(),
-                ..Query::default()
-            },
-            tab: Tab::Home,
-            textures: HashMap::new(),
-            missing_textures: HashSet::new(),
-            worker: Worker::spawn(cc.egui_ctx.clone()),
-            tag_editor: None,
-            remove_confirm: None,
-            screen_names: HashMap::new(),
-            ctx: cc.egui_ctx.clone(),
-            audio_check_started: false,
-            jobs: Vec::new(),
-            last_output: None,
-            export_dialog: None,
-            info_view: None,
-            highlights: None,
-            restore_confirm: None,
-            monitors: Vec::new(),
-            monitors_at: None,
-            fits_screen: None,
-            library_target: None,
-            audio_dirty: false,
-            audio_pushed: None,
-            autostart: autostart::is_enabled(),
-            exe: std::env::current_exe().context("chemin de l'exécutable")?,
-            notice: None,
-            capture: CaptureState::default(),
-            hotkey_draft: None,
-            editor: None,
-            frame_preview: crate::worker::FramePreview::spawn(cc.egui_ctx.clone()),
-        };
+        let mut app = Self::with(&cc.egui_ctx, paths::config_path(), library)?;
         for m in wp_ffi::monitors::enumerate().unwrap_or_default() {
             app.screen_names.insert(m.key(), m.name);
         }
@@ -190,6 +172,53 @@ impl UiApp {
             }
         }
         Ok(app)
+    }
+
+    /// Fenêtre prête à dessiner, sans rien lire d'autre que `config_path`.
+    fn with(ctx: &egui::Context, config_path: PathBuf, library: Library) -> anyhow::Result<Self> {
+        let config = Config::load(&config_path).unwrap_or_default();
+        Ok(Self {
+            config_mtime: mtime(&config_path),
+            config,
+            config_path,
+            last_config_poll: Instant::now(),
+            library,
+            entries: Vec::new(),
+            query: Query {
+                captures_dir: paths::captures_dir(),
+                ..Query::default()
+            },
+            tab: Tab::Home,
+            textures: HashMap::new(),
+            missing_textures: HashSet::new(),
+            worker: Worker::spawn(ctx.clone()),
+            tag_editor: None,
+            remove_confirm: None,
+            screen_names: HashMap::new(),
+            ctx: ctx.clone(),
+            audio_check_started: false,
+            jobs: Vec::new(),
+            last_output: None,
+            export_dialog: None,
+            info_view: None,
+            highlights: None,
+            restore_confirm: None,
+            monitors: Vec::new(),
+            monitors_at: None,
+            cover: home::Cover::default(),
+            fits_screen: None,
+            library_target: None,
+            audio_dirty: false,
+            audio_pushed: None,
+            autostart: autostart::is_enabled(),
+            exe: std::env::current_exe().context("chemin de l'exécutable")?,
+            notice: None,
+            capture: CaptureState::default(),
+            hotkey_draft: None,
+            editor: None,
+            create: create::CreateState::default(),
+            frame_preview: crate::worker::FramePreview::spawn(ctx.clone()),
+        })
     }
 
     fn texts(&self) -> &'static Texts {
@@ -310,9 +339,16 @@ impl UiApp {
         let path = paths::data_dir().join("onglet.txt");
         if let Ok(tab) = std::fs::read_to_string(&path) {
             let _ = std::fs::remove_file(&path);
-            self.tab = match tab.trim() {
+            // Seconde ligne facultative : fichier à ouvrir dans l'onglet Créer.
+            let mut lines = tab.lines().map(str::trim);
+            let tab = lines.next().unwrap_or_default();
+            if let Some(file) = lines.next().filter(|f| tab == "creer" && !f.is_empty()) {
+                self.open_in_create(Path::new(file));
+            }
+            self.tab = match tab {
                 "bibliotheque" => Tab::Library,
                 "parametres" => Tab::Settings,
+                "creer" => Tab::Create,
                 "capture" => Tab::Capture,
                 _ => Tab::Home,
             };
@@ -445,9 +481,15 @@ impl UiApp {
             }
             CardAction::Edit(id) => {
                 if let Some(entry) = self.entries.iter().find(|e| e.id == id).cloned() {
-                    self.open_editor(&entry);
+                    if entry.kind() == MediaKind::Scene {
+                        self.open_in_create(&entry.path);
+                    } else {
+                        self.open_editor(&entry);
+                    }
                 }
             }
+            CardAction::Create(path) => self.open_in_create(&path),
+            CardAction::QuickSettings(path) => self.open_quick_settings(&path),
             CardAction::ToggleFavorite(id, favorite) => {
                 if let Err(err) = self.library.set_favorite(id, favorite) {
                     tracing::error!(%err, "favori non enregistré");
@@ -509,6 +551,11 @@ impl UiApp {
                     &mut self.tab,
                     Tab::Library,
                     RichText::new(t.tab_library).size(16.0),
+                );
+                ui.selectable_value(
+                    &mut self.tab,
+                    Tab::Create,
+                    RichText::new(t.tab_create).size(16.0),
                 );
                 // Point rouge sur l'onglet tant qu'un enregistrement tourne.
                 let capture_label = if self.capture.recording {
@@ -678,6 +725,7 @@ impl UiApp {
             (Category::Clips, format!("⏺  {}", t.cat_clips)),
             (Category::Gifs, format!("🌀  {}", t.cat_gifs)),
             (Category::Images, format!("🖼  {}", t.cat_images)),
+            (Category::Scenes, format!("✨  {}", t.cat_scenes)),
         ];
         let counts: Vec<usize> = items.iter().map(|(k, _)| count(*k)).collect();
         egui::SidePanel::left("categories")
@@ -1036,11 +1084,18 @@ impl UiApp {
             })
             .corner_radius(8.0)
             .inner_margin(6.0);
-        let response = frame
+        // La carte écoute les clics **sous** ses boutons : écoutés après coup, sur toute sa
+        // surface, ils ne leur parvenaient plus.
+        let below = egui::UiBuilder::new()
+            .id_salt(("carte", entry.id))
+            .sense(Sense::click());
+        let card = ui.scope_builder(below, |ui| {
             // La rangée parente est horizontale : on force un empilement vertical dans la carte.
-            .show(ui, |ui| {
+            let content = frame.show(ui, |ui| {
                 ui.vertical(|ui| {
                     ui.set_width(CARD_WIDTH);
+                    // Texte non sélectionnable : le clic droit y ouvre aussi le menu.
+                    ui.style_mut().interaction.selectable_labels = false;
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
 
                     // Vignette (double-clic : appliquer).
@@ -1127,6 +1182,12 @@ impl UiApp {
                             MediaKind::Image => {
                                 format!("{} · {}×{}{aspect}", t.kind_image, m.width, m.height)
                             }
+                            MediaKind::Scene if m.width == 0 => {
+                                format!("{} · {}", t.kind_scene, t.kind_world)
+                            }
+                            MediaKind::Scene => {
+                                format!("{} · {}×{}{aspect}", t.kind_scene, m.width, m.height)
+                            }
                             MediaKind::Gif => format!(
                                 "{} · {} · {}×{}{aspect}",
                                 t.kind_gif,
@@ -1178,10 +1239,12 @@ impl UiApp {
                             action = Some(CardAction::Edit(entry.id));
                         }
                     });
+                    thumb
                 })
-            })
-            .response
-            .interact(Sense::click());
+            });
+            content.inner.inner
+        });
+        let response = card.response.union(card.inner);
 
         let monitors = self.monitors().to_vec();
         response.context_menu(|ui| {
@@ -1225,6 +1288,25 @@ impl UiApp {
                 action = Some(CardAction::Edit(entry.id));
                 ui.close();
             }
+            let lang = self.config.language;
+            if entry.kind() == MediaKind::Scene {
+                if ui
+                    .add_enabled(exists, egui::Button::new(create_words::QUICK.get(lang)))
+                    .clicked()
+                {
+                    action = Some(CardAction::QuickSettings(entry.path.clone()));
+                    ui.close();
+                }
+            } else if ui
+                .add_enabled(
+                    exists && entry.status == AnalysisStatus::Done,
+                    egui::Button::new(format!("✨ {}", create_words::ANIMATE_IMAGE.get(lang))),
+                )
+                .clicked()
+            {
+                action = Some(CardAction::Create(entry.path.clone()));
+                ui.close();
+            }
             if ui.button(format!("★ {}", t.favorite)).clicked() {
                 action = Some(CardAction::ToggleFavorite(entry.id, !entry.favorite));
                 ui.close();
@@ -1246,7 +1328,7 @@ impl UiApp {
             }
             ui.separator();
             let analysed = exists && entry.status == AnalysisStatus::Done;
-            let animated = entry.kind() != MediaKind::Image;
+            let animated = matches!(entry.kind(), MediaKind::Video | MediaKind::Gif);
             if ui
                 .add_enabled(analysed && animated, egui::Button::new(t.export_video))
                 .clicked()
@@ -1439,6 +1521,9 @@ impl UiApp {
                     self.performance_ui(ui);
                     ui.add_space(16.0);
 
+                    self.creation_ui(ui);
+                    ui.add_space(16.0);
+
                     self.backup_ui(ui);
                     ui.add_space(16.0);
 
@@ -1543,16 +1628,27 @@ impl eframe::App for UiApp {
                 .collect()
         });
         if !dropped.is_empty() {
-            self.import(&dropped);
-            self.tab = Tab::Library;
+            // Une image déposée sur l'onglet Créer s'ouvre pour être animée.
+            let still =
+                |p: &PathBuf| matches!(MediaKind::of(p), MediaKind::Image | MediaKind::Scene);
+            if self.tab == Tab::Create && dropped.len() == 1 && still(&dropped[0]) {
+                self.open_in_create(&dropped[0]);
+            } else {
+                self.import(&dropped);
+                self.tab = Tab::Library;
+            }
         }
 
         self.top_bar(ctx);
         self.status_bar(ctx);
         self.jobs_bar(ctx);
+        if self.tab != Tab::Create {
+            self.refresh_card();
+        }
         match self.tab {
             Tab::Library if self.editor.is_some() => self.editor_ui(ctx),
             Tab::Library => self.library_tab(ctx),
+            Tab::Create => self.create_tab(ctx),
             Tab::Home => self.home_tab(ctx),
             Tab::Capture => self.capture_tab(ctx),
             Tab::Settings => self.settings_tab(ctx),
@@ -1563,16 +1659,21 @@ impl eframe::App for UiApp {
         self.info_window(ctx);
         self.highlights_window(ctx);
         self.restore_window(ctx);
+        self.quick_settings_window(ctx);
 
         // Rafraîchissement lent pour suivre config.toml et l'état de l'appli principale.
         ctx.request_repaint_after(CONFIG_POLL);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.close_create();
     }
 }
 
 /// Polices Windows ajoutées en secours de celles d'egui, qui ne couvrent ni le japonais,
 /// ni le chinois, ni le coréen (noms de fichiers en « □□□ » sinon). Chargées depuis
 /// `C:\Windows\Fonts` (rien d'embarqué dans l'exe) ; une police absente est ignorée.
-fn install_fallback_fonts(ctx: &egui::Context) {
+pub(crate) fn install_fallback_fonts(ctx: &egui::Context) {
     const CANDIDATES: [&str; 3] = ["YuGothM.ttc", "msyh.ttc", "malgun.ttf"];
     let fonts_dir = std::env::var_os("WINDIR")
         .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
@@ -1651,6 +1752,147 @@ mod tests {
             Path::new(r"D:\Vidéos\A.mp4"),
             Path::new(r"d:\Vidéos\a.MP4")
         ));
+    }
+
+    /// Une carte de la bibliothèque, et une souris pour cliquer dessus.
+    struct CardBench {
+        ctx: egui::Context,
+        app: UiApp,
+        entry: VideoEntry,
+        time: f64,
+        rect: egui::Rect,
+    }
+
+    impl CardBench {
+        fn new() -> Self {
+            let ctx = egui::Context::default();
+            let library = Library::open_in_memory().unwrap();
+            let app = UiApp::with(&ctx, PathBuf::from("absent.toml"), library).unwrap();
+            let entry = VideoEntry {
+                id: -1,
+                // N'importe quel fichier qui existe.
+                path: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")),
+                title: "Essai".into(),
+                added_at: 0,
+                status: AnalysisStatus::Done,
+                meta: Some(library::MediaMeta {
+                    duration: 12.0,
+                    width: 1920,
+                    height: 1080,
+                    fps: 60.0,
+                    codec: "H264".into(),
+                    has_audio: true,
+                }),
+                favorite: false,
+                tags: vec!["essai".into()],
+                audio_known: true,
+            };
+            let mut bench = Self {
+                ctx,
+                app,
+                entry,
+                time: 0.0,
+                rect: egui::Rect::NOTHING,
+            };
+            for _ in 0..3 {
+                bench.frame(Vec::new());
+            }
+            bench
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) -> Option<CardAction> {
+            self.time += 0.02;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(900.0, 700.0),
+                )),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let (app, entry) = (&mut self.app, &self.entry);
+            let (mut action, mut rect) = (None, egui::Rect::NOTHING);
+            let _ = self.ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    action = app.card(ui, ctx, entry);
+                    rect = ui.min_rect();
+                });
+            });
+            self.rect = rect;
+            action
+        }
+
+        fn click(&mut self, at: egui::Pos2, button: egui::PointerButton) -> Option<CardAction> {
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            let moved = self.frame(vec![egui::Event::PointerMoved(at)]);
+            let down = self.frame(vec![press(true)]);
+            moved.or(down).or(self.frame(vec![press(false)]))
+        }
+
+        /// Un clic tous les huit points de la carte, assez espacés pour rester simples.
+        fn everywhere(&self) -> Vec<egui::Pos2> {
+            let mut out = Vec::new();
+            let mut y = self.rect.top() + 4.0;
+            while y < self.rect.bottom() {
+                let mut x = self.rect.left() + 4.0;
+                while x < self.rect.left() + CARD_WIDTH + 8.0 {
+                    out.push(egui::Pos2::new(x, y));
+                    x += 8.0;
+                }
+                y += 8.0;
+            }
+            out
+        }
+    }
+
+    #[test]
+    fn every_button_of_a_card_answers() {
+        let mut bench = CardBench::new();
+        let (mut apply, mut edit, mut favorite) = (0, 0, 0);
+        for at in bench.everywhere() {
+            bench.time += 1.0;
+            match bench.click(at, egui::PointerButton::Primary) {
+                Some(CardAction::Apply(..)) => apply += 1,
+                Some(CardAction::Edit(_)) => edit += 1,
+                Some(CardAction::ToggleFavorite(..)) => favorite += 1,
+                Some(other) => panic!("action inattendue : {other:?}"),
+                None => {}
+            }
+        }
+        assert!(
+            apply >= 4 && edit >= 4 && favorite >= 1,
+            "Appliquer {apply}, Modifier {edit}, favori {favorite}"
+        );
+    }
+
+    #[test]
+    fn a_double_click_on_the_picture_applies_it() {
+        let mut bench = CardBench::new();
+        let at = bench.rect.left_top() + Vec2::new(120.0, 70.0);
+        assert!(bench.click(at, egui::PointerButton::Primary).is_none());
+        let second = bench.click(at, egui::PointerButton::Primary);
+        assert!(matches!(second, Some(CardAction::Apply(..))), "{second:?}");
+    }
+
+    #[test]
+    fn a_right_click_opens_the_menu_anywhere_on_a_card() {
+        let mut bench = CardBench::new();
+        // Vignette, titre, détails.
+        for y in [70.0, 156.0, 176.0] {
+            let at = bench.rect.left_top() + Vec2::new(60.0, y);
+            bench.time += 1.0;
+            bench.click(at, egui::PointerButton::Secondary);
+            bench.frame(Vec::new());
+            assert!(egui::Popup::is_any_open(&bench.ctx), "pas de menu à {y}");
+            egui::Popup::close_all(&bench.ctx);
+            bench.frame(Vec::new());
+        }
     }
 
     #[test]

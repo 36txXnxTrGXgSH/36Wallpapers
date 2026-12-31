@@ -32,7 +32,7 @@ jobs:
         run: ./verifier.ps1
       - name: Paquet portable
         shell: pwsh
-        run: ./empaqueter.ps1
+        run: ./empaqueter.ps1 -SansModeles
       - uses: actions/upload-artifact@v4
         with:
           name: 36Wallpapers-portable

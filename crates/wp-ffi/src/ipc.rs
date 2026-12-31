@@ -6,6 +6,7 @@
 //! réglages eux-mêmes passent par `config.toml`, écrit avant l'envoi.
 
 use std::sync::atomic::{AtomicIsize, Ordering};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -32,6 +33,8 @@ pub enum Command {
     SaveReplay,
     /// Simple demande d'état.
     Status,
+    /// Ouvrir la fenêtre (l'appli vient d'être relancée alors qu'elle tournait déjà).
+    OpenWindow,
 }
 
 impl Command {
@@ -43,6 +46,7 @@ impl Command {
                 Self::StopRecording => 3,
                 Self::Status => 4,
                 Self::SaveReplay => 5,
+                Self::OpenWindow => 6,
             }
     }
 
@@ -53,6 +57,7 @@ impl Command {
             3 => Some(Self::StopRecording),
             4 => Some(Self::Status),
             5 => Some(Self::SaveReplay),
+            6 => Some(Self::OpenWindow),
             _ => None,
         }
     }
@@ -110,6 +115,24 @@ pub fn send(command: Command) -> Option<MainStatus> {
 /// Raccourci : prévient l'appli que `config.toml` a changé. `false` si elle ne tourne pas.
 pub fn notify_config_changed() -> bool {
     send(Command::ConfigChanged).is_some()
+}
+
+/// Demande à l'appli déjà en marche d'ouvrir sa fenêtre. `false` si elle ne répond pas.
+///
+/// Attend jusqu'à `patience` qu'elle ait créé sa fenêtre d'événements : elle peut être
+/// encore en train de démarrer.
+pub fn ask_open_window(patience: Duration) -> bool {
+    // Ce processus vient d'être lancé par l'utilisateur : lui seul a le droit de passer
+    // devant, il le cède à l'appli en marche et à la fenêtre qu'elle va ouvrir.
+    allow_foreground_for_children();
+    let start = Instant::now();
+    while !is_main_running() {
+        if start.elapsed() >= patience {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    send(Command::OpenWindow).is_some()
 }
 
 /// Vrai si l'appli principale tourne (sa fenêtre d'événements existe).
@@ -175,6 +198,7 @@ mod tests {
             Command::StopRecording,
             Command::SaveReplay,
             Command::Status,
+            Command::OpenWindow,
         ] {
             assert_eq!(Command::from_code(c.code()), Some(c));
         }

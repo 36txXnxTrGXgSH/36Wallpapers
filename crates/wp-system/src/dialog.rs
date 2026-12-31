@@ -57,6 +57,16 @@ pub fn pick_file(title: &str, filter: &str, extensions: &[&str]) -> Option<PathB
         .pick_file()
 }
 
+/// Choix de l'image à animer (ou d'une scène à ouvrir).
+pub fn pick_picture(title: &str) -> Option<PathBuf> {
+    let extensions: Vec<&str> = media::IMAGE_EXTENSIONS
+        .iter()
+        .chain(&media::SCENE_EXTENSIONS)
+        .copied()
+        .collect();
+    pick_file(title, "Images, scènes / Images, scenes", &extensions)
+}
+
 /// Choix d'un dossier : `None` si l'utilisateur annule.
 pub fn pick_folder(title: &str) -> Option<PathBuf> {
     rfd::FileDialog::new().set_title(title).pick_folder()

@@ -1,5 +1,5 @@
 //! Sauvegarde et restauration des réglages : configuration, bibliothèque (SQLite),
-//! presets et vignettes, dans une archive `.zip`.
+//! presets, vignettes et scènes créées, dans une archive `.zip`.
 //!
 //! Les vidéos elles-mêmes ne sont pas sauvegardées (la bibliothèque ne garde que leur
 //! chemin) ; les captures restent dans `donnees\captures`. Une restauration sauvegarde
@@ -24,6 +24,7 @@ const CONFIG: &str = "config.toml";
 const LIBRARY: &str = "bibliotheque.sqlite";
 const PRESETS: &str = "presets/";
 const THUMBNAILS: &str = "vignettes/";
+const SCENES: &str = "scenes/";
 
 /// Erreurs de sauvegarde.
 #[derive(Debug, thiserror::Error)]
@@ -87,13 +88,10 @@ pub fn create(data: &Path, dest: &Path, app_version: &str, created: &str) -> Res
     }
 
     let preset_count = add_dir(&mut zip, &data.join("presets"), PRESETS, options)?;
-    // Vignettes : déjà compressées (PNG), stockées telles quelles.
-    add_dir(
-        &mut zip,
-        &data.join("vignettes"),
-        THUMBNAILS,
-        options.compression_method(zip::CompressionMethod::Stored),
-    )?;
+    // Vignettes et scènes : déjà compressées, stockées telles quelles.
+    let stored = options.compression_method(zip::CompressionMethod::Stored);
+    add_dir(&mut zip, &data.join("vignettes"), THUMBNAILS, stored)?;
+    add_dir(&mut zip, &data.join("scenes"), SCENES, stored)?;
 
     let manifest = Manifest {
         format: CURRENT_VERSION,
@@ -151,7 +149,8 @@ fn read_manifest(zip: &mut zip::ZipArchive<std::fs::File>) -> Result<Manifest> {
 
 /// Restaure `src` dans le dossier de données `data`. La bibliothèque ne doit être ouverte
 /// par personne en écriture pendant l'opération (l'appelant ferme sa connexion).
-/// Les presets et vignettes actuels sont remplacés.
+/// Les presets et vignettes actuels sont remplacés ; les scènes de la sauvegarde
+/// reprennent leur contenu, celles créées depuis restent.
 pub fn restore(src: &Path, data: &Path) -> Result<Manifest> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(src)?)?;
     let manifest = read_manifest(&mut zip)?;
@@ -175,7 +174,9 @@ pub fn restore(src: &Path, data: &Path) -> Result<Manifest> {
         let target: PathBuf = match name.as_str() {
             MANIFEST => continue,
             CONFIG | LIBRARY => data.join(&name),
-            n if (n.starts_with(PRESETS) || n.starts_with(THUMBNAILS))
+            n if [PRESETS, THUMBNAILS, SCENES]
+                .iter()
+                .any(|d| n.starts_with(d))
                 && n.matches('/').count() == 1 =>
             {
                 data.join(n)
@@ -227,6 +228,10 @@ mod tests {
         .unwrap();
         std::fs::write(data.join("vignettes").join("1.png"), [1u8, 2, 3]).unwrap();
 
+        let scenes = data.join("scenes");
+        std::fs::create_dir_all(&scenes).unwrap();
+        std::fs::write(scenes.join("Lac.36scene"), b"avant").unwrap();
+
         let archive = base.join("sauvegarde.zip");
         // La base reste ouverte ailleurs pendant la sauvegarde.
         let open = Library::open(&data.join("bibliotheque.sqlite")).unwrap();
@@ -239,7 +244,15 @@ mod tests {
         Config::default().save(&data.join("config.toml")).unwrap();
         std::fs::remove_file(data.join("bibliotheque.sqlite")).unwrap();
         std::fs::write(data.join("presets").join("Autre.toml"), "").unwrap();
+        std::fs::write(scenes.join("Lac.36scene"), b"apres").unwrap();
+        std::fs::write(scenes.join("Nouvelle.36scene"), b"neuve").unwrap();
         restore(&archive, &data).unwrap();
+        // La scène sauvegardée revient, celle créée depuis n'est pas perdue.
+        assert_eq!(std::fs::read(scenes.join("Lac.36scene")).unwrap(), b"avant");
+        assert_eq!(
+            std::fs::read(scenes.join("Nouvelle.36scene")).unwrap(),
+            b"neuve"
+        );
         assert_eq!(Config::load(&data.join("config.toml")).unwrap().max_fps, 42);
         assert_eq!(
             Library::open(&data.join("bibliotheque.sqlite"))

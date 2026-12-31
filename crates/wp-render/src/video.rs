@@ -194,6 +194,22 @@ impl VideoRenderer {
         self.config.format
     }
 
+    /// Rend la mémoire graphique des images (textures du décodeur et copies). La surface
+    /// reste en place : Windows continue d'afficher la dernière image présentée. Tout est
+    /// recréé au prochain [`Self::draw`].
+    pub fn release_frames(&mut self) {
+        self.imported.clear();
+        self.bind_group = None;
+        self.planes = None;
+        self.loop_planes = None;
+        self.loop_source = 0;
+        // wgpu ne détruit réellement les textures qu'à l'occasion d'un envoi ou d'un
+        // `poll` ; en pause, plus rien n'est envoyé.
+        if let Err(err) = self.gpu.device.poll(wgpu::PollType::Poll) {
+            tracing::debug!(%err, "libération des textures différée");
+        }
+    }
+
     /// Envoie `frame` (et l'image de boucle si le fondu est actif) au GPU, la dessine
     /// avec les réglages `settings` et la présente.
     ///

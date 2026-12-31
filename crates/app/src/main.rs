@@ -10,6 +10,7 @@
 
 mod audio;
 mod recording;
+mod scene;
 mod session;
 mod watch;
 
@@ -44,6 +45,8 @@ use crate::session::{Plan, RenderOptions, Session, Source};
 const REBUILD_DEBOUNCE: Duration = Duration::from_millis(1500);
 /// Fréquence de vérification de l'état des surfaces.
 const HEALTH_CHECK: Duration = Duration::from_secs(2);
+/// Attente maximale de l'appli déjà lancée quand elle est encore en train de démarrer.
+const START_PATIENCE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum BackendArg {
@@ -74,12 +77,19 @@ struct Cli {
     /// Lancé par l'icône de notification, dans un processus séparé.
     #[arg(long)]
     ui: bool,
+
+    /// (essais) Ouvre l'interface derrière les autres fenêtres, sans prendre le clavier.
+    #[arg(long, hide = true)]
+    en_retrait: bool,
     /// Niveau de logs (error, warn, info, debug, trace) ; RUST_LOG est prioritaire.
     #[arg(long, default_value = "info")]
     logs: String,
     /// Désactive l'affichage zéro copie (images rapatriées en RAM, comme avant l'étape 10).
     #[arg(long)]
     sans_zero_copie: bool,
+    /// Tests : la pause ne tient compte que des fenêtres de ce processus.
+    #[arg(long, hide = true)]
+    fenetres_de: Option<u32>,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -93,7 +103,11 @@ fn main() -> anyhow::Result<()> {
     tracing::info!(version = env!("CARGO_PKG_VERSION"), racine = %paths::app_root().display(), interface = cli.ui, "démarrage");
 
     // Sans console en release, une erreur fatale n'est visible que dans les logs.
-    let result = if cli.ui { wp_ui::run() } else { run(&cli) };
+    let result = if cli.ui {
+        wp_ui::run(cli.en_retrait)
+    } else {
+        run(&cli)
+    };
     if let Err(err) = &result {
         tracing::error!(err = format!("{err:#}"), "arrêt sur erreur");
     }
@@ -124,8 +138,6 @@ struct App {
     screen_looks: HashMap<String, SharedSettings>,
     /// Pause intelligente et statistiques.
     watch: watch::Watch,
-    /// Veille profonde : session libérée ; positions où reprendre chaque vidéo.
-    sleeping: Option<HashMap<PathBuf, f64>>,
     /// `--sans-zero-copie`.
     no_zero_copy: bool,
     /// Pause manuelle (icône).
@@ -211,6 +223,7 @@ impl App {
             Command::StopRecording => self.recording.stop(&self.config),
             Command::SaveReplay => self.recording.save_replay(&self.config),
             Command::Status => {}
+            Command::OpenWindow => self.open_window(),
         }
         self.publish_status();
     }
@@ -280,11 +293,7 @@ impl App {
 
     /// Ouvre la fenêtre de bibliothèque (processus séparé, instance unique).
     fn open_window(&self) {
-        wp_ffi::ipc::allow_foreground_for_children();
-        match std::process::Command::new(&self.exe).arg("--ui").spawn() {
-            Ok(_) => tracing::info!("fenêtre ouverte"),
-            Err(err) => tracing::error!(%err, "ouverture de la fenêtre impossible"),
-        }
+        open_window(&self.exe);
     }
 
     fn save_config(&self) {
@@ -298,7 +307,14 @@ impl App {
     fn stop_session(&mut self, session: Session) {
         let before = wp_core::threads::abandoned_count();
         session.stop();
-        if wp_core::threads::abandoned_count() > before {
+        self.renew_gpu_after(before);
+    }
+
+    /// Recrée le contexte GPU si des threads ont été abandonnés depuis que leur compteur
+    /// valait `before`. Renvoie vrai dans ce cas.
+    fn renew_gpu_after(&mut self, before: usize) -> bool {
+        let stuck = wp_core::threads::abandoned_count() > before;
+        if stuck {
             match GpuContext::new(self.backend) {
                 Ok(gpu) => {
                     tracing::warn!(gpu = %gpu.describe(), "contexte GPU recréé après un thread bloqué");
@@ -307,23 +323,52 @@ impl App {
                 Err(err) => tracing::error!(%err, "contexte GPU non recréé"),
             }
         }
+        stuck
+    }
+
+    /// Libère les décodeurs (jeu, session verrouillée…) en gardant les fenêtres et la
+    /// dernière image.
+    fn rest(&mut self) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let before = wp_core::threads::abandoned_count();
+        session.rest();
+        tracing::info!("veille profonde : décodeurs libérés, dernière image gardée");
+        if self.renew_gpu_after(before) {
+            // Les rendus tiennent encore l'ancien contexte GPU : tout reconstruire.
+            self.restart();
+        }
+    }
+
+    /// Rouvre les décodeurs après [`Self::rest`].
+    fn wake(&mut self) {
+        let started = Instant::now();
+        if let Some(session) = self.session.as_mut() {
+            session.wake(&self.gpu, &self.sound);
+            tracing::info!(
+                ms = started.elapsed().as_millis(),
+                "sortie de veille profonde"
+            );
+        }
     }
 
     /// (Re)démarre la session si le fond animé est actif.
     fn restart(&mut self) {
         self.rebuild_at = None;
+        // Reconstruction pendant la veille (écran éteint…) : reprise au même endroit.
+        let mut resume = HashMap::new();
         if let Some(old) = self.session.take() {
+            if old.is_resting() {
+                resume = old.positions();
+            }
             self.stop_session(old);
         }
         if !self.config.active {
-            self.sleeping = None;
             return;
         }
         let mut plan = self.plan();
-        // Sortie de veille (ou reconstruction pendant la veille) : reprise au même endroit.
-        if let Some(positions) = self.sleeping.take() {
-            plan.resume = positions;
-        }
+        plan.resume = resume;
         match Session::start(&self.gpu, self.options, &plan, &self.sound) {
             Ok(s) => self.session = Some(s),
             // Le contrôle de santé réessaiera (Explorer peut être encore en démarrage).
@@ -401,9 +446,24 @@ impl App {
     }
 }
 
+/// Lance la fenêtre (`--ui`), qui revient au premier plan si elle est déjà ouverte.
+fn open_window(exe: &Path) {
+    wp_ffi::ipc::allow_foreground_for_children();
+    match std::process::Command::new(exe).arg("--ui").spawn() {
+        Ok(_) => tracing::info!("fenêtre ouverte"),
+        Err(err) => tracing::error!(%err, "ouverture de la fenêtre impossible"),
+    }
+}
+
 fn run(cli: &Cli) -> anyhow::Result<()> {
     let Some(_instance) = SingleInstance::acquire().context("verrou d'instance unique")? else {
-        tracing::warn!("36Wallpapers tourne déjà : utilisez son icône près de l'horloge");
+        // Relancer l'appli, c'est vouloir la voir : celle qui tourne ouvre sa fenêtre.
+        tracing::info!("36Wallpapers tourne déjà : ouverture de sa fenêtre");
+        if !wp_ffi::ipc::ask_open_window(START_PATIENCE) {
+            // Bloquée, ou version plus ancienne : la fenêtre est un processus à part.
+            tracing::warn!("l'appli en marche ne répond pas : fenêtre ouverte directement");
+            open_window(&std::env::current_exe().context("chemin de l'exécutable")?);
+        }
         return Ok(());
     };
 
@@ -466,7 +526,6 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         sound: audio::SharedAudio::new(RwLock::new(config_audio)),
         screen_looks: HashMap::new(),
         watch: watch::Watch::default(),
-        sleeping: None,
         no_zero_copy: cli.sans_zero_copie,
         manual_pause: false,
         hotkeys: match Hotkeys::new() {
@@ -485,11 +544,14 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
     tray.set_state(app.tray_state());
     app.restart();
 
+    if let Some(pid) = cli.fenetres_de {
+        wp_ffi::activity::watch_only_process(pid);
+    }
     let deadline = cli.duree.map(|s| Instant::now() + Duration::from_secs(s));
     let mut last_check = Instant::now();
 
     loop {
-        for event in pump.wait(250) {
+        for event in pump.wait(app.watch.max_wait_ms()) {
             match event {
                 SystemEvent::Quit => quit.store(true, Ordering::Relaxed),
                 SystemEvent::ExplorerRestarted | SystemEvent::DisplayChanged
@@ -499,6 +561,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
                     app.rebuild_at = Some(Instant::now() + REBUILD_DEBOUNCE);
                 }
                 SystemEvent::ExplorerRestarted | SystemEvent::DisplayChanged => {}
+                SystemEvent::WindowsChanged => app.watch.windows_changed(),
                 SystemEvent::Command(command) => {
                     app.handle_ipc(command);
                     tray.set_state(app.tray_state());
@@ -529,27 +592,12 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
             tray.set_state(app.tray_state());
         }
 
-        match app.watch.tick(
-            app.session.as_mut(),
-            &app.config,
-            app.sleeping.is_some(),
-            app.manual_pause,
-        ) {
-            watch::WatchEvent::Sleep => {
-                if let Some(session) = app.session.take() {
-                    let positions = session.positions();
-                    tracing::info!(
-                        vidéos = positions.len(),
-                        "veille profonde : décodeurs et mémoire graphique libérés"
-                    );
-                    app.stop_session(session);
-                    app.sleeping = Some(positions);
-                }
-            }
-            watch::WatchEvent::Wake => {
-                tracing::info!("sortie de veille profonde");
-                app.restart();
-            }
+        match app
+            .watch
+            .tick(app.session.as_mut(), &app.config, app.manual_pause)
+        {
+            watch::WatchEvent::Sleep => app.rest(),
+            watch::WatchEvent::Wake => app.wake(),
             watch::WatchEvent::None => {}
         }
 
@@ -558,7 +606,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
             tray.set_state(app.tray_state());
         }
 
-        if app.config.active && app.sleeping.is_none() && last_check.elapsed() >= HEALTH_CHECK {
+        if app.config.active && last_check.elapsed() >= HEALTH_CHECK {
             last_check = Instant::now();
             if app.rebuild_at.is_none() && app.session.as_ref().is_none_or(|s| !s.is_healthy()) {
                 tracing::warn!("surfaces perdues, reconstruction programmée");

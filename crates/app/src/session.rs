@@ -2,11 +2,17 @@
 //! d'Explorer, des écrans et du contenu. Quand Explorer redémarre, qu'un écran
 //! apparaît/disparaît ou que la vidéo change, on arrête la session et on en reconstruit
 //! une neuve : plus simple et plus robuste que de patcher l'existante.
+//!
+//! Quand personne ne voit le fond, la session n'est **jamais** détruite : ses fenêtres et
+//! la dernière image restent en place. Deux degrés :
+//! - *pause* ([`Session::apply_pauses`]) : plus de décodage ni de rendu, tout reste prêt ;
+//! - *repos* ([`Session::rest`]) : en plus, décodeurs et textures sont libérés (jeu,
+//!   session verrouillée). [`Session::wake`] les rouvre à la même image.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -15,16 +21,21 @@ use wp_codec::{PlayerOptions, SharedSettings, VideoPlayer};
 use wp_core::effects::WallpaperSettings;
 use wp_core::fit::Span;
 use wp_core::frame::{FrameSlot, SlotWait, VideoFrame};
-use wp_core::performance::PauseReason;
+use wp_core::performance::{self, PauseReason};
 use wp_core::threads::{Joined, STOP_TIMEOUT, join_within};
 use wp_ffi::desktop::{DesktopHost, WallpaperWindow};
 use wp_ffi::monitors::{self, Monitor, PixelRect};
 use wp_render::{GpuContext, GradientRenderer, VideoRenderer};
+use wp_scene::Bundle;
+use wp_system::listen::Listener;
 
 use crate::audio::{AudioPlayer, SharedAudio};
+use crate::scene::{SceneView, scene_loop};
 
 /// Intervalle des statistiques dans les journaux.
 const STATS_INTERVAL: Duration = Duration::from_secs(30);
+/// Sommeil d'un rendu en pause, entre deux vérifications (il est réveillé avant au besoin).
+pub const PAUSE_NAP: Duration = Duration::from_millis(250);
 
 /// Paramètres de rendu communs à toutes les sorties.
 #[derive(Debug, Clone, Copy)]
@@ -34,12 +45,15 @@ pub struct RenderOptions {
 }
 
 /// Contenu affiché par un thread de rendu.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 enum Content {
     /// Dégradé animé (aucune vidéo choisie, ou vidéo illisible).
     Gradient,
-    /// Images publiées par le décodeur, et la place de l'écran dans un panorama.
-    Video(Arc<FrameSlot>, SharedSettings, Option<Span>),
+    /// Images du décodeur branché sur [`OutputControl`], ses réglages, et la place de
+    /// l'écran dans un panorama.
+    Video(SharedSettings, Option<Span>),
+    /// Scène créée dans l'onglet Créer.
+    Scene(Box<SceneView>),
 }
 
 /// Une sortie = un écran + sa fenêtre + son thread de rendu.
@@ -49,8 +63,8 @@ struct Output {
     window: Arc<WallpaperWindow>,
     control: Arc<OutputControl>,
     thread: Option<JoinHandle<()>>,
-    /// Décodeur affiché (indice dans `players`), `None` pour le dégradé.
-    player: Option<usize>,
+    /// Fond affiché (indice du plan, voir [`Plan::source_index`]).
+    source: usize,
     /// Raison de la pause en cours.
     paused: Option<PauseReason>,
     /// Fond propre à cet écran.
@@ -59,14 +73,52 @@ struct Output {
 
 /// Commandes et compteurs partagés avec un thread de rendu.
 #[derive(Debug, Default)]
-struct OutputControl {
-    stop: AtomicBool,
+pub struct OutputControl {
+    pub stop: AtomicBool,
     /// En pause : plus aucun rendu (Windows garde la dernière image affichée).
-    paused: AtomicBool,
+    pub paused: AtomicBool,
+    /// Au repos : la mémoire graphique d'une scène est rendue.
+    pub resting: AtomicBool,
     /// Images présentées depuis le début (statistiques).
-    frames: AtomicU64,
+    pub frames: AtomicU64,
     /// Dessin ou présentation en cours (diagnostic d'un thread bloqué).
-    drawing: AtomicBool,
+    pub drawing: AtomicBool,
+    /// Images à afficher ; `None` au repos (l'image présentée reste à l'écran).
+    feed: Mutex<Option<Arc<FrameSlot>>>,
+    /// Change à chaque nouveau `feed`.
+    feed_version: AtomicU64,
+}
+
+impl OutputControl {
+    fn set_feed(&self, slot: Option<Arc<FrameSlot>>) {
+        *self.feed.lock().unwrap_or_else(PoisonError::into_inner) = slot;
+        self.feed_version.fetch_add(1, Ordering::Release);
+    }
+
+    fn feed(&self) -> Option<Arc<FrameSlot>> {
+        self.feed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Output {
+    /// Réveille le thread de rendu : une commande vient de changer.
+    fn notify(&self) {
+        if let Some(thread) = &self.thread {
+            thread.thread().unpark();
+        }
+    }
+}
+
+/// Un décodeur actif.
+#[derive(Debug)]
+struct Playing {
+    /// Fond lu (indice du plan).
+    source: usize,
+    path: PathBuf,
+    player: VideoPlayer,
 }
 
 /// État d'un écran pour les statistiques.
@@ -82,17 +134,19 @@ pub struct OutputState {
 /// Ensemble des surfaces actives.
 #[derive(Debug)]
 pub struct Session {
-    /// Écrans choisis dans la configuration (vide = tous).
-    screens: Vec<String>,
+    /// Ce qui est affiché (sert aussi à rouvrir les décodeurs après un repos).
+    plan: Plan,
+    /// Fond dont on entend le son : celui de l'écran principal.
+    sound_source: Option<usize>,
     /// Son de la vidéo (arrêté avant le décodeur vidéo).
     sound: Option<AudioPlayer>,
     host: DesktopHost,
     outputs: Vec<Output>,
     /// Un décodeur par fond utilisé (partagé par les écrans qui l'affichent) ; arrêtés
     /// après les rendus.
-    players: Vec<VideoPlayer>,
-    /// Fichier lu par chaque décodeur (même ordre que `players`).
-    player_paths: Vec<PathBuf>,
+    players: Vec<Playing>,
+    /// Au repos : position (s) où reprendre chaque fond.
+    resting: Option<HashMap<usize, f64>>,
 }
 
 /// Un fond : une vidéo (ou le dégradé) et ses réglages, partagés avec l'appli qui les
@@ -179,6 +233,63 @@ fn start_position(
     Some(start + (base + offset).rem_euclid(len))
 }
 
+/// Ouvre un décodeur par fond utilisé. `start_at` : position de départ de chaque fond.
+/// Une vidéo illisible est journalisée et ignorée.
+fn open_players(
+    gpu: &GpuContext,
+    plan: &Plan,
+    sources: &[usize],
+    start_at: impl Fn(usize, &Source, &std::path::Path) -> Option<f64>,
+) -> Vec<Playing> {
+    let mut used = sources.to_vec();
+    used.sort_unstable();
+    used.dedup();
+    let mut players = Vec::with_capacity(used.len());
+    for index in used {
+        let source = plan.source(index);
+        let Some(path) = source.video.as_deref().filter(|p| !wp_scene::is_scene(p)) else {
+            continue;
+        };
+        let options = PlayerOptions {
+            start_at: start_at(index, source, path),
+            // Zéro copie si le GPU sait l'afficher ; repli RAM automatique sinon.
+            zero_copy: plan.zero_copy.then(|| gpu.zero_copy_flag()),
+            ..PlayerOptions::default()
+        };
+        match VideoPlayer::open(path, options, Arc::clone(&source.settings)) {
+            Ok(player) => players.push(Playing {
+                source: index,
+                path: path.to_path_buf(),
+                player,
+            }),
+            Err(err) => {
+                tracing::error!(fichier = %path.display(), %err, "vidéo illisible");
+            }
+        }
+    }
+    players
+}
+
+/// Démarre le son du fond `preferred` (sinon du premier fond vidéo).
+fn start_sound(
+    plan: &Plan,
+    players: &[Playing],
+    preferred: Option<usize>,
+    audio: &SharedAudio,
+) -> Option<AudioPlayer> {
+    let playing = preferred
+        .and_then(|i| players.iter().find(|p| p.source == i))
+        .or_else(|| players.first())?;
+    AudioPlayer::start(
+        &playing.path,
+        playing.player.info().duration,
+        playing.player.sync(),
+        playing.player.paused_flag(),
+        Arc::clone(&plan.source(playing.source).settings),
+        Arc::clone(audio),
+    )
+}
+
 /// Rectangle (x, y, largeur, hauteur) englobant des écrans.
 fn bounding_box(rects: &[PixelRect]) -> (i32, i32, u32, u32) {
     let left = rects.iter().map(|r| r.x).min().unwrap_or(0);
@@ -236,40 +347,32 @@ impl Session {
                 }
             }
         }
-        let mut players: Vec<(usize, VideoPlayer)> = Vec::new();
-        let mut player_paths: Vec<PathBuf> = Vec::new();
-        let mut used: Vec<usize> = assigned.clone();
-        used.sort_unstable();
-        used.dedup();
-        for index in used {
-            let source = plan.source(index);
-            let Some(path) = source.video.as_deref() else {
-                continue;
-            };
-            let options = PlayerOptions {
-                start_at: start_position(plan, source, path, index, commons),
-                // Zéro copie si le GPU sait l'afficher ; repli RAM automatique sinon.
-                zero_copy: plan.zero_copy.then(|| gpu.zero_copy_flag()),
-                ..PlayerOptions::default()
-            };
-            match VideoPlayer::open(path, options, Arc::clone(&source.settings)) {
-                Ok(player) => {
-                    player_paths.push(path.to_path_buf());
-                    players.push((index, player));
+        let players = open_players(gpu, plan, &assigned, |index, source, path| {
+            start_position(plan, source, path, index, commons)
+        });
+        let listener = Arc::new(Listener::default());
+        // Vidéo ou scène illisible (ou aucune) : dégradé.
+        let content_of = |index: usize, area: PixelRect| {
+            let scene = plan.source(index).video.as_deref();
+            if let Some(path) = scene.filter(|p| wp_scene::is_scene(p)) {
+                match Bundle::load(path) {
+                    Ok(bundle) => Content::Scene(Box::new(SceneView {
+                        bundle,
+                        path: path.to_path_buf(),
+                        listener: Arc::clone(&listener),
+                        area,
+                        span: None,
+                    })),
+                    Err(err) => {
+                        tracing::error!(fichier = %path.display(), %err, "scène illisible");
+                        Content::Gradient
+                    }
                 }
-                Err(err) => {
-                    tracing::error!(fichier = %path.display(), %err, "vidéo illisible, dégradé affiché");
-                }
+            } else if players.iter().any(|p| p.source == index) {
+                Content::Video(Arc::clone(&plan.source(index).settings), None)
+            } else {
+                Content::Gradient
             }
-        }
-        let player_of = |index: usize| players.iter().position(|(i, _)| *i == index);
-        let content_of = |index: usize| {
-            players
-                .iter()
-                .find(|(i, _)| *i == index)
-                .map_or(Content::Gradient, |(_, p)| {
-                    Content::Video(p.slot(), Arc::clone(&plan.source(index).settings), None)
-                })
         };
 
         // Panorama : rectangle englobant les écrans du fond commun.
@@ -286,39 +389,28 @@ impl Session {
         };
 
         // Son : celui du fond de l'écran principal (sinon du premier fond vidéo).
-        let primary_index = monitors
+        let sound_source = monitors
             .iter()
             .zip(&assigned)
             .find(|(m, _)| m.primary)
             .map(|(_, i)| *i);
-        let sound_player = primary_index
-            .and_then(|i| players.iter().find(|(j, _)| *j == i))
-            .or_else(|| players.first());
-        let sound = sound_player.and_then(|(i, p)| {
-            let source = plan.source(*i);
-            AudioPlayer::start(
-                source.video.as_deref()?,
-                p.info().duration,
-                p.sync(),
-                p.paused_flag(),
-                Arc::clone(&source.settings),
-                Arc::clone(audio),
-            )
-        });
-        let output_players: Vec<Option<usize>> = assigned.iter().map(|i| player_of(*i)).collect();
-
-        let contents: Vec<Content> = assigned.iter().map(|i| content_of(*i)).collect();
+        let contents: Vec<Content> = assigned
+            .iter()
+            .zip(&monitors)
+            .map(|(i, m)| content_of(*i, m.rect))
+            .collect();
         let mut session = Self {
-            sound,
-            screens: plan.screens.clone(),
+            sound: start_sound(plan, &players, sound_source, audio),
+            plan: plan.clone(),
+            sound_source,
             host,
             outputs: Vec::with_capacity(monitors.len()),
-            players: players.into_iter().map(|(_, p)| p).collect(),
-            player_paths,
+            players,
+            resting: None,
         };
         let monitors_empty = monitors.is_empty();
         for (index, (monitor, mut content)) in monitors.into_iter().zip(contents).enumerate() {
-            if let (Content::Video(_, _, span), Some((x, y, w, h)), 0) =
+            if let (Content::Video(_, span), Some((x, y, w, h)), 0) =
                 (&mut content, span_canvas, assigned[index])
             {
                 *span = Some(Span {
@@ -329,6 +421,24 @@ impl Session {
                     ),
                 });
             }
+            if let (Content::Scene(view), Some((x, y, w, h)), 0) =
+                (&mut content, span_canvas, assigned[index])
+            {
+                view.area = PixelRect {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                };
+                view.span = Some((
+                    (w, h),
+                    (monitor.rect.width, monitor.rect.height),
+                    (
+                        u32::try_from(monitor.rect.x - x).unwrap_or(0),
+                        u32::try_from(monitor.rect.y - y).unwrap_or(0),
+                    ),
+                ));
+            }
             let window = match session.host.create_surface_window(monitor.rect) {
                 Ok(w) => Arc::new(w),
                 Err(err) => {
@@ -337,6 +447,7 @@ impl Session {
                 }
             };
             let control = Arc::new(OutputControl::default());
+            control.set_feed(session.slot_of(assigned[index]));
             let thread = spawn_render_thread(
                 Arc::clone(gpu),
                 Arc::clone(&window),
@@ -362,7 +473,7 @@ impl Session {
                 window,
                 control,
                 thread: Some(thread),
-                player: output_players[index],
+                source: assigned[index],
                 paused: None,
                 own: !is_common(assigned[index]),
             });
@@ -390,6 +501,14 @@ impl Session {
             && self.layout_unchanged()
     }
 
+    /// Remet nos surfaces devant le fond de Windows s'il est repassé devant.
+    pub fn keep_in_front(&self) {
+        let windows: Vec<&WallpaperWindow> = self.outputs.iter().map(|o| &*o.window).collect();
+        if self.host.keep_in_front(&windows) {
+            tracing::info!("le fond de Windows était repassé devant : ordre rétabli");
+        }
+    }
+
     /// Vrai si les écrans sont toujours ceux de la session (mêmes noms, positions et
     /// tailles). Rattrape les changements de résolution non signalés : les écrans
     /// virtuels (36Screenlink) changent parfois de mode quelques secondes après leur
@@ -398,7 +517,7 @@ impl Session {
         let Ok(current) = monitors::enumerate() else {
             return true;
         };
-        let mut now: Vec<_> = select_screens(current, &self.screens)
+        let mut now: Vec<_> = select_screens(current, &self.plan.screens)
             .iter()
             .map(|m| (m.device_name.clone(), m.rect))
             .collect();
@@ -432,19 +551,79 @@ impl Session {
                     .control
                     .paused
                     .store(reason.is_some(), Ordering::Relaxed);
+                output.notify();
                 changes.push((output.monitor.name.clone(), reason));
             }
         }
-        for (index, player) in self.players.iter().enumerate() {
+        self.pause_players();
+        changes
+    }
+
+    /// Un décodeur s'arrête quand tous ses écrans sont en pause.
+    fn pause_players(&self) {
+        for playing in &self.players {
             let mut shown = self
                 .outputs
                 .iter()
-                .filter(|o| o.player == Some(index))
+                .filter(|o| o.source == playing.source)
                 .peekable();
             let all_paused = shown.peek().is_some() && shown.all(|o| o.paused.is_some());
-            player.set_paused(all_paused);
+            playing.player.set_paused(all_paused);
         }
-        changes
+    }
+
+    /// Images publiées pour le fond `source`.
+    fn slot_of(&self, source: usize) -> Option<Arc<FrameSlot>> {
+        self.players
+            .iter()
+            .find(|p| p.source == source)
+            .map(|p| p.player.slot())
+    }
+
+    /// Les décodeurs peuvent-ils être libérés ? (voir [`performance::can_release`])
+    pub fn can_release(&self) -> bool {
+        performance::can_release(self.outputs.iter().map(|o| o.paused))
+    }
+
+    pub fn is_resting(&self) -> bool {
+        self.resting.is_some()
+    }
+
+    /// Repos : libère les décodeurs, le son et les textures. Les fenêtres et la dernière
+    /// image restent affichées, si bien que rien ne disparaît quand le bureau revient.
+    pub fn rest(&mut self) {
+        let positions = self
+            .players
+            .iter()
+            .filter_map(|p| Some((p.source, p.player.position()?)))
+            .collect();
+        for output in &self.outputs {
+            output.control.resting.store(true, Ordering::Relaxed);
+            output.control.set_feed(None);
+            output.notify();
+        }
+        self.sound = None;
+        self.players.clear();
+        self.resting = Some(positions);
+    }
+
+    /// Fin du repos : rouvre les décodeurs à la même image et les rebranche sur les
+    /// écrans, qui montrent la dernière image en attendant.
+    pub fn wake(&mut self, gpu: &GpuContext, audio: &SharedAudio) {
+        let Some(positions) = self.resting.take() else {
+            return;
+        };
+        let sources: Vec<usize> = self.outputs.iter().map(|o| o.source).collect();
+        self.players = open_players(gpu, &self.plan, &sources, |index, _, _| {
+            positions.get(&index).copied()
+        });
+        self.pause_players();
+        for output in &self.outputs {
+            output.control.resting.store(false, Ordering::Relaxed);
+            output.control.set_feed(self.slot_of(output.source));
+            output.notify();
+        }
+        self.sound = start_sound(&self.plan, &self.players, self.sound_source, audio);
     }
 
     /// État de chaque écran (statistiques).
@@ -460,18 +639,26 @@ impl Session {
             .collect()
     }
 
-    /// Vrai si la session affiche quelque chose et que tous ses écrans sont en pause.
-    pub fn all_paused(&self) -> bool {
-        !self.outputs.is_empty() && self.outputs.iter().all(|o| o.paused.is_some())
-    }
-
-    /// Position de chaque vidéo (pour reprendre au même endroit après une veille).
+    /// Position de chaque vidéo (pour reprendre au même endroit dans une autre session).
     pub fn positions(&self) -> HashMap<PathBuf, f64> {
-        self.players
-            .iter()
-            .zip(&self.player_paths)
-            .filter_map(|(p, path)| Some((path.clone(), p.position()?)))
-            .collect()
+        let mut positions = HashMap::new();
+        if let Some(resting) = &self.resting {
+            // Copies désynchronisées : la première (indice le plus bas) fait référence.
+            let mut entries: Vec<_> = resting.iter().collect();
+            entries.sort_by_key(|(source, _)| **source);
+            for (source, position) in entries {
+                if let Some(path) = &self.plan.source(*source).video {
+                    positions.entry(path.clone()).or_insert(*position);
+                }
+            }
+        } else {
+            for playing in &self.players {
+                if let Some(position) = playing.player.position() {
+                    positions.entry(playing.path.clone()).or_insert(position);
+                }
+            }
+        }
+        positions
     }
 
     /// Nombre de décodeurs vidéo actifs.
@@ -488,6 +675,7 @@ impl Session {
     pub fn stop(mut self) {
         for output in &self.outputs {
             output.control.stop.store(true, Ordering::Relaxed);
+            output.notify();
         }
         // Chaque thread a un délai pour s'arrêter : un thread bloqué dans le pilote
         // graphique (présentation pendant un jeu, par exemple) ne doit pas geler l'appli.
@@ -536,22 +724,24 @@ fn spawn_render_thread(
         .name(format!("rendu-{name}"))
         .spawn(move || match content {
             Content::Gradient => gradient_loop(&gpu, window, &control, &name, index, options),
-            Content::Video(slot, settings, span) => video_loop(
-                &gpu, window, &control, &name, &slot, &settings, span, options,
-            ),
+            Content::Video(settings, span) => {
+                video_loop(&gpu, window, &control, &name, &settings, span, options);
+            }
+            Content::Scene(view) => scene_loop(&gpu, window, &control, &name, *view, options),
         })
         .context("création du thread de rendu")
 }
 
 /// Compte les images présentées et les journalise périodiquement.
-struct FrameStats {
+#[derive(Debug)]
+pub struct FrameStats {
     name: String,
     since: Instant,
     frames: u32,
 }
 
 impl FrameStats {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         Self {
             name: name.to_owned(),
             since: Instant::now(),
@@ -559,7 +749,7 @@ impl FrameStats {
         }
     }
 
-    fn frame_presented(&mut self) {
+    pub fn frame_presented(&mut self) {
         self.frames += 1;
         let elapsed = self.since.elapsed();
         if elapsed >= STATS_INTERVAL {
@@ -621,7 +811,7 @@ fn gradient_loop(
     let mut pacer = Pacer::new(options.max_fps);
     while !control.stop.load(Ordering::Relaxed) {
         if control.paused.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::park_timeout(PAUSE_NAP);
             continue;
         }
         control.drawing.store(true, Ordering::Relaxed);
@@ -637,13 +827,11 @@ fn gradient_loop(
     }
 }
 
-#[allow(clippy::too_many_arguments)] // tout ce que possède un thread de rendu vidéo
 fn video_loop(
     gpu: &Arc<GpuContext>,
     window: Arc<WallpaperWindow>,
     control: &OutputControl,
     name: &str,
-    slot: &FrameSlot,
     settings: &SharedSettings,
     span: Option<Span>,
     options: RenderOptions,
@@ -664,15 +852,40 @@ fn video_loop(
     let mut stats = FrameStats::new(name);
     let mut pacer = Pacer::new(options.max_fps);
     let mut last_seq = 0;
+    let mut feed: Option<Arc<FrameSlot>> = None;
+    let mut feed_version = 0;
+    // Mesure du délai entre la reprise et la première image redessinée.
+    let mut was_paused = false;
+    let mut resumed_at: Option<Instant> = None;
     // Dernière image dessinée et ses réglages : une image fixe (ou une vidéo en pause)
     // est redessinée quand l'éditeur change un réglage.
     let mut last: Option<(Arc<VideoFrame>, WallpaperSettings)> = None;
     while !control.stop.load(Ordering::Relaxed) {
-        // En pause : aucun rendu ; à la reprise, l'image la plus récente est dessinée.
-        if control.paused.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(100));
-            continue;
+        let version = control.feed_version.load(Ordering::Acquire);
+        if version != feed_version {
+            // Repos ou réveil : autre décodeur (ou aucun), la numérotation repart de zéro.
+            feed_version = version;
+            feed = control.feed();
+            last_seq = 0;
+            last = None;
+            if feed.is_none() {
+                renderer.release_frames();
+            }
         }
+        // En pause ou au repos : aucun rendu, Windows garde la dernière image ; à la
+        // reprise, l'image la plus récente est dessinée. Réveillé par `Output::notify`.
+        let paused = control.paused.load(Ordering::Relaxed);
+        if paused {
+            resumed_at = None;
+            was_paused = true;
+        } else if was_paused {
+            resumed_at = Some(Instant::now());
+            was_paused = false;
+        }
+        let Some(slot) = feed.as_ref().filter(|_| !paused) else {
+            std::thread::park_timeout(PAUSE_NAP);
+            continue;
+        };
         let read_look = || {
             settings
                 .read()
@@ -699,6 +912,13 @@ fn video_loop(
                 }
                 stats.frame_presented();
                 control.frames.fetch_add(1, Ordering::Relaxed);
+                if let Some(since) = resumed_at.take() {
+                    tracing::debug!(
+                        écran = name,
+                        ms = since.elapsed().as_millis(),
+                        "première image après reprise"
+                    );
+                }
                 pacer.wait();
             }
             // Pas de nouvelle image (image fixe, décodeur arrêté…) : redessin si un

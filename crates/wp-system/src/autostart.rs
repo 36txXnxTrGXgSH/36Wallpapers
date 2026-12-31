@@ -53,10 +53,10 @@ mod tests {
 
     #[test]
     fn command_line_is_quoted() {
-        let exe = Path::new(r"D:\AI\Application Windows\36Wallpapers\36Wallpapers.exe");
+        let exe = Path::new(r"C:\Mes applis\36Wallpapers\36Wallpapers.exe");
         assert_eq!(
             command_line(exe),
-            r#""D:\AI\Application Windows\36Wallpapers\36Wallpapers.exe""#
+            r#""C:\Mes applis\36Wallpapers\36Wallpapers.exe""#
         );
     }
 }

@@ -37,6 +37,8 @@ pub enum PauseReason {
     FullscreenElsewhere,
     /// Fenêtre agrandie sur cet écran.
     Maximized,
+    /// Plusieurs fenêtres (ou une grande) cachent tout le fond de cet écran.
+    Hidden,
     /// Session verrouillée.
     Locked,
     /// PC sur batterie.
@@ -45,9 +47,34 @@ pub enum PauseReason {
     Manual,
 }
 
+impl PauseReason {
+    /// Le fond est caché par de simples fenêtres : il peut réapparaître à tout instant
+    /// (déplacement, réduction, fermeture), la reprise doit donc être immédiate.
+    pub fn is_window_cover(self) -> bool {
+        matches!(self, Self::Maximized | Self::Hidden)
+    }
+}
+
+/// Peut-on libérer les décodeurs et leur mémoire graphique ? `reasons` : l'état de chaque
+/// écran. Oui si tous sont en pause et que l'un l'est pour une raison durable (jeu,
+/// verrouillage, batterie, pause manuelle). Jamais si seules des fenêtres cachent le fond :
+/// tout reste alors prêt. La dernière image reste affichée dans tous les cas.
+pub fn can_release(reasons: impl IntoIterator<Item = Option<PauseReason>>) -> bool {
+    let mut lasting = false;
+    for reason in reasons {
+        match reason {
+            None => return false,
+            Some(r) => lasting |= !r.is_window_cover(),
+        }
+    }
+    lasting
+}
+
 /// Ce qui recouvre un écran (miroir de `wp_ffi::activity::Cover`, sans dépendance Windows).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Covered {
+    /// Fenêtres ordinaires qui, ensemble, cachent tout le fond.
+    Hidden,
     Maximized,
     Fullscreen,
 }
@@ -61,7 +88,8 @@ pub struct PerformanceConfig {
     pub pause_fullscreen: bool,
     /// … et dans ce cas, pause de **tous** les écrans.
     pub fullscreen_pauses_all: bool,
-    /// Pause d'un écran quand une fenêtre y est agrandie.
+    /// Pause d'un écran quand une fenêtre agrandie, ou plusieurs fenêtres, en cachent le
+    /// fond.
     pub pause_maximized: bool,
     /// Pause quand la session est verrouillée.
     pub pause_locked: bool,
@@ -69,8 +97,9 @@ pub struct PerformanceConfig {
     pub pause_battery: bool,
     /// Plafond de cadence (i/s) ; 0 = celui des Paramètres seulement.
     pub fps_cap: u32,
-    /// Veille profonde : après ce délai (s) avec **tous** les écrans en pause, décodeurs
-    /// et mémoire graphique sont libérés (reprise à la même position). 0 = jamais.
+    /// Veille profonde : après ce délai (s) avec **tous** les écrans en pause, dont un au
+    /// moins pour une raison durable ([`can_release`]), les décodeurs et leur mémoire
+    /// graphique sont libérés. La dernière image reste affichée. 0 = jamais.
     pub deep_sleep_s: u32,
 }
 
@@ -152,6 +181,8 @@ impl PerformanceConfig {
             Some(PauseReason::FullscreenElsewhere)
         } else if self.pause_maximized && cover == Some(Covered::Maximized) {
             Some(PauseReason::Maximized)
+        } else if self.pause_maximized && cover == Some(Covered::Hidden) {
+            Some(PauseReason::Hidden)
         } else {
             None
         }
@@ -175,6 +206,20 @@ mod tests {
         let saver = PerformanceConfig::for_profile(Profile::Saver);
         assert_eq!(saver.effective_fps(144), 30);
         assert_eq!(PerformanceConfig::default().effective_fps(144), 144);
+    }
+
+    #[test]
+    fn windows_never_release_the_decoders() {
+        use PauseReason::{Fullscreen, Hidden, Locked, Maximized};
+        // Fenêtres seulement : tout reste prêt pour une reprise immédiate.
+        assert!(!can_release([Some(Maximized)]));
+        assert!(!can_release([Some(Hidden), Some(Maximized)]));
+        // Jeu sur un écran, navigateur agrandi sur l'autre : la mémoire va au jeu.
+        assert!(can_release([Some(Fullscreen), Some(Maximized)]));
+        assert!(can_release([Some(Locked), Some(Locked)]));
+        // Un écran encore visible, ou aucun écran : rien à libérer.
+        assert!(!can_release([Some(Fullscreen), None]));
+        assert!(!can_release([]));
     }
 
     #[test]
@@ -202,6 +247,15 @@ mod tests {
         );
         assert_eq!(
             quality.decide(Some(Covered::Maximized), false, false, false),
+            None
+        );
+        // Fenêtres côte à côte : même règle que la fenêtre agrandie.
+        assert_eq!(
+            balanced.decide(Some(Covered::Hidden), false, false, false),
+            Some(PauseReason::Hidden)
+        );
+        assert_eq!(
+            quality.decide(Some(Covered::Hidden), false, false, false),
             None
         );
         // Verrouillage prime sur tout.
